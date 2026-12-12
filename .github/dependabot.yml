@@ -2,8 +2,12 @@
 # qualquer outro (a CI roda os testes no Windows antes do merge).
 version: 2
 updates:
+  # As dependências são "a partir de" (>=): o pip já instala a mais nova que funciona no Python de cada
+  # pessoa. Subir o mínimo à toa quebra quem tem o Python 3.10, que o instalador aceita: o Pillow 13 e os
+  # winrt 4 pedem o 3.11. O robô só mexe quando a versão nova não couber no que está escrito.
   - package-ecosystem: pip
     directory: /
+    versioning-strategy: increase-if-necessary
     schedule:
       interval: monthly
     groups:
