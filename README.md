@@ -4,7 +4,9 @@
 [![CI](https://github.com/PedroMiranda243/gr7-presence/actions/workflows/ci.yml/badge.svg)](https://github.com/PedroMiranda243/gr7-presence/actions/workflows/ci.yml)
 [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
 
-Mostra no seu perfil do Discord que você está tocando no **Guitar Rig 7**, com o ícone oficial, o tempo de uso e detalhes do seu timbre, que se revezam a cada 20 segundos:
+Mostra no seu perfil do Discord que você está tocando no **Guitar Rig 7**, com o ícone oficial, o tempo de uso e detalhes do seu timbre, que se revezam a cada 20 segundos. E acompanha a sua prática: estatísticas, meta do dia e conquistas.
+
+![O Painel do GR7 Presence: o preset que está tocando, o cartão que está no Discord agora, a conquista nova e a meta do dia](docs/imagens/painel.png)
 
 | Cartão | Linha 1 | Linha 2 | Ícone pequeno (passe o mouse) |
 |---|---|---|---|
@@ -12,8 +14,9 @@ Mostra no seu perfil do Discord que você está tocando no **Guitar Rig 7**, com
 | Estilo | 🎸 Auto Rhythm | 🕺 Funk & Soul · Crunch · Wah-Wah · Distorted | 🟪 pedal: "Preset de fábrica por NI Design Collective" |
 | Backing track | 🎶 Backing track | Artista - Nome da Música | 🟩 fita: "Faixa carregada no Tape Deck" |
 | Prática | 🎸 Auto Rhythm | ⏱ Hoje 1h12 · 🔥 5 dias seguidos | 🔥 total de horas e sessões |
+| Conquista | 🎸 Auto Rhythm | 🏆 Conquista: Maratona (Ouro) | 🏆 troféu: o que você fez |
 
-O cartão de backing track só aparece quando há uma faixa aberta no Tape Deck. O cronômetro ("há 01:23:45") conta desde a hora em que o Guitar Rig foi aberto.
+O cartão de backing track só aparece quando há uma faixa aberta no Tape Deck, e o da conquista, por 24 horas depois de uma conquista nova. O cronômetro ("há 01:23:45") conta desde a hora em que o Guitar Rig foi aberto.
 
 ## ⬇️ Baixar
 
@@ -45,11 +48,28 @@ Precisa de Windows 10 ou 11, do Guitar Rig 7 e do Discord desktop (o Discord no 
 - **Rack vazio e timbre montado do zero.** Depois de um "Clear Rack", o perfil mostra "🎛️ Rack vazio" e, quando você acrescenta componentes, "🎛️ Timbre próprio", até carregar outro preset.
 - **Backing track.** Mostra a faixa aberta no Tape Deck, com o nome limpo: sem "backing track", "w/ vocals" e afins. As gravações temporárias do próprio Tape Deck são ignoradas.
 - **Modo plugin.** Com o Guitar Rig 7 aberto como VST3 numa DAW (REAPER, FL Studio, Ableton, Studio One, Cubase, Bitwig, Cakewalk…), mostra "🎛️ Guitar Rig 7 no REAPER".
-- **Estatísticas de prática.** Gráfico dos últimos 14 dias (ou por semana, ou por mês) com a meta do dia, sequência de dias seguidos 🔥 (vale a partir de 5 min por dia), recorde, conquistas, calendário dos dias tocados, presets e amps mais usados e as sessões recentes. Tudo fica no seu PC.
-- **Janela do programa.** Painel com o que está no seu perfil agora, Estatísticas e Ajustes, no visual escuro do programa.
+- **Estatísticas de prática.** Gráfico dos últimos 14 dias (ou por semana, ou por mês) com a meta do dia, sequência de dias seguidos 🔥 (vale a partir de 5 min por dia), recorde, as conquistas mais recentes, calendário dos dias tocados, presets e amps mais usados e as sessões recentes. Tudo fica no seu PC.
+- **Conquistas.** São 35, em grupos como Prática, Constância, Timbres e Estúdio. As de níveis vão do Bronze ao Diamante; há também conquistas únicas e 5 secretas, que aparecem com "?" até você destravar. Cada uma soma pontos para o seu nível de músico, e a linha do tempo mostra o dia em que saiu. A conta começa na sua primeira sessão, então o que você já tocou também vale. Quando sai uma nova, vem um aviso do Windows e um cartão no Discord por 24 horas.
+- **Janela do programa.** Painel com o que está no seu perfil agora, Estatísticas, Conquistas e Ajustes, no visual escuro do programa.
 - **Bandeja do sistema.** Ponto verde quando está no Discord, cinza quando está esperando. Menu curto: abrir a janela, pausar por 1 hora ou até você voltar, e atualizar quando sai versão nova.
 - **Ícone próprio.** Um pedal vermelho na bandeja, na barra de tarefas e nos atalhos, diferente do ícone do Guitar Rig 7 para não confundir os dois abertos ao mesmo tempo.
 - **Robusto.** Se o Discord fechar, ele reconecta sozinho. Um arquivo corrompido não derruba nada, e só uma cópia do programa roda por vez.
+
+## A janela do programa
+
+**Estatísticas:** quanto você tocou, a meta do dia, os dias seguidos, as conquistas mais recentes, o calendário e os presets e amps que você mais usa.
+
+![A página Estatísticas: o gráfico dos últimos 14 dias com a linha da meta, os dias seguidos, a linha de conquistas e o calendário](docs/imagens/estatisticas.png)
+
+**Conquistas:** o seu nível de músico, a conquista mais recente e uma medalha para cada conquista, na cor do nível, com quanto falta para o próximo.
+
+![A página Conquistas: o nível de músico, a mais recente e as medalhas dos grupos Prática, Constância, Meta e Horários](docs/imagens/conquistas.png)
+
+**Ajustes:** o que aparece no perfil e como, com a prévia ao lado do jeito que o Discord vai mostrar.
+
+![A página Ajustes: as opções do que aparece no perfil e, ao lado, a prévia do cartão no Discord](docs/imagens/ajustes.png)
+
+As imagens usam presets e um histórico de exemplo.
 
 ## Configuração
 
@@ -67,6 +87,9 @@ Clique com o botão direito no ícone da bandeja, escolha **Abrir o GR7 Presence
 | `show_stats` / `show_streak` | `true` | Cartão de prática, sequência de dias |
 | `daily_goal_minutes` | `30` | Meta diária de prática, em minutos (`0` = sem meta) |
 | `notify_goal` | `true` | Notificação do Windows quando a meta do dia é batida |
+| `notify_achievements` | `true` | Notificação do Windows quando sai uma conquista |
+| `show_achievement_card` | `true` | Cartão "🏆 Conquista: …" no rodízio por 24 horas depois de uma conquista nova |
+| `show_level` | `false` | Mostra o seu nível de músico ao passar o mouse no ícone pequeno do tempo de prática e da conquista |
 | `notify_minimized` | `true` | Notificação quando o Guitar Rig é minimizado (o perfil para no último preset) |
 | `detect_plugin_hosts` | `true` | Procura o Guitar Rig 7 como VST3 dentro de DAWs |
 | `check_updates` | `true` | Confere uma vez por dia se saiu versão nova |
