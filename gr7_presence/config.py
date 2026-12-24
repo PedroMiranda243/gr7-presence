@@ -45,7 +45,7 @@ DEFAULTS: dict = {
     "daily_goal_minutes": 30,
     # A hora em que o dia de prática vira, de 0 (meia-noite) a 6. Tocar das 23 h às 2 h conta como um dia só
     # na meta, na sequência, nas estatísticas e nas conquistas de dias.
-    "day_turn_hour": 5,
+    "day_turn_hour": 4,
     # Notificação do Windows quando a meta do dia é batida.
     "notify_goal": True,
     # Conquistas: notificação do Windows quando sai uma; o cartão "🏆 Conquista: …" no rodízio por 24 h; e

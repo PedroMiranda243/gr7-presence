@@ -86,6 +86,7 @@ Clique com o botão direito no ícone da bandeja, escolha **Abrir o GR7 Presence
 | `show_backing_track` | `true` | Faixa aberta no Tape Deck |
 | `show_stats` / `show_streak` | `true` | Cartão de prática, sequência de dias |
 | `daily_goal_minutes` | `30` | Meta diária de prática, em minutos (`0` = sem meta) |
+| `day_turn_hour` | `4` | Hora em que o dia de prática vira, de `0` (meia-noite) a `6`: tocar das 23 h às 2 h conta como um dia só |
 | `notify_goal` | `true` | Notificação do Windows quando a meta do dia é batida |
 | `notify_achievements` | `true` | Notificação do Windows quando sai uma conquista |
 | `show_achievement_card` | `true` | Cartão "🏆 Conquista: …" no rodízio por 24 horas depois de uma conquista nova |

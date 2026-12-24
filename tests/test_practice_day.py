@@ -150,8 +150,8 @@ class AchievementsTest(unittest.TestCase):
 
 class OptionTest(unittest.TestCase):
     def test_reading_the_option(self):
-        self.assertEqual(turn_hour(FakeConfig()), 5)
-        for written, hour in ((0, 0), ("3", 3), (6, 6), (7, 5), (-1, 5), ("cedo", 5), (None, 5)):
+        self.assertEqual(turn_hour(FakeConfig()), 4)
+        for written, hour in ((0, 0), ("3", 3), (6, 6), (7, 4), (-1, 4), ("cedo", 4), ("", 4)):
             self.assertEqual(turn_hour(FakeConfig(day_turn_hour=written)), hour, written)
 
     def test_the_app_connects_it(self):

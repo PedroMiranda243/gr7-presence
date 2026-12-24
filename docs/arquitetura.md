@@ -126,7 +126,7 @@ Tudo em `dados\`, dentro da pasta do programa (ver a decisão D3):
 | Arquivo | Conteúdo |
 |---|---|
 | `config.json` | Opções (README › Configuração); recarregado ao salvar |
-| `stats.json` | Sessões de prática; um arquivo ilegível é guardado como `stats.corrompido-<horário>.json` |
+| `stats.json` | Sessões de prática, com o tempo por dia do relógio (o dia de prática é calculado ao ler, em `practice_days`); um arquivo ilegível é guardado como `stats.corrompido-<horário>.json` |
 | `live_state.json` | Último preset lido na tela, para sobreviver a um reinício com o Guitar Rig minimizado |
 | `conquistas.json` | As marcas de conquista já destravadas (com o dia em que saíram), as ainda não vistas e o cartão de 24 h do Discord; um arquivo ilegível vira `conquistas.corrompido-<horário>.json` e o registro recomeça em silêncio |
 | `gr7_presence.log` | Log rotativo (512 KB, 3 arquivos) |

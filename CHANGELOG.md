@@ -9,6 +9,14 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 
 ## [Não lançado]
 
+### Mudanças
+- **Quem toca de madrugada não perde mais a sequência.** O dia agora vira às 4 h, e não à meia-noite: tocar
+  das 23 h às 2 h conta como uma noite só, na meta, nos dias seguidos, nos gráficos e nas conquistas de
+  dias. As conquistas de data e hora, como Coruja e Sexta-feira 13, continuam seguindo o relógio.
+  - **Os seus números podem mudar,** porque o histórico inteiro é recontado. Nada do que está gravado é
+    alterado, e nenhuma conquista que você já ganhou se perde.
+  - **Prefere como era?** Em **Ajustes › Prática › O dia vira às**, escolha **Meia-noite** ou outra hora.
+
 ## [1.5.0] - 2026-11-08
 
 ### Como atualizar

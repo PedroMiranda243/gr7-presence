@@ -38,7 +38,7 @@ def _day(ts: float) -> str:
 
 
 # ---- o dia de prática --------------------------------------------------------------------------------
-# Quem toca das 23 h às 2 h tocou numa noite só. O dia de prática vira numa hora da madrugada (5 h por
+# Quem toca das 23 h às 2 h tocou numa noite só. O dia de prática vira numa hora da madrugada (4 h por
 # padrão), e não à meia-noite. O stats.json continua guardando o dia do relógio: a conta é feita ao ler,
 # então mudar a hora nos Ajustes refaz tudo, sem mexer no que está gravado.
 def practice_date(ts: float, turn_hour: int = 0) -> date:
@@ -200,7 +200,7 @@ class Stats:
             return list(self.sessions) + ([dict(self.current)] if self.current else [])
 
     def today(self) -> date:
-        """O dia de prática de agora: às 2 h da manhã, com a virada às 5 h, ainda é ontem."""
+        """O dia de prática de agora: às 2 h da manhã, com a virada às 4 h, ainda é ontem."""
         return practice_date(time.time(), self.turn_hour())
 
     def day_totals(self, sessions: list[dict] | None = None) -> dict[date, float]:
