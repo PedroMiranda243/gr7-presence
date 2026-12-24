@@ -24,7 +24,8 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Callable, Iterable
 
-from .stats import MIN_SESSION_SECONDS, STREAK_DAY_SECONDS, day_totals, week_start
+from .stats import (MIN_SESSION_SECONDS, STREAK_DAY_SECONDS, day_totals, practice_date, practice_days,
+                    week_start)
 
 log = logging.getLogger(__name__)
 
@@ -276,12 +277,16 @@ def _streak_record(good: list[date]) -> date | None:
     return None
 
 
-def collect_facts(sessions: list[dict], today: date, goal_minutes: int = 0) -> Facts:
-    """Os números de todas as conquistas, numa passada pelas sessões (as de 1 minuto ou mais)."""
+def collect_facts(sessions: list[dict], today: date, goal_minutes: int = 0, turn_hour: int = 0) -> Facts:
+    """Os números de todas as conquistas, numa passada pelas sessões (as de 1 minuto ou mais).
+
+    Dias tocados, sequência, meta, fim de semana e "no mesmo dia" usam o dia de prática, que vira em
+    `turn_hour`. As de data e hora (Coruja, Madrugador, Ano Novo, Natal, sexta-feira 13, Insônia) usam o
+    relógio: tocar à 1 h de um sábado 14 não é tocar na sexta-feira 13."""
     ss = sorted((s for s in sessions if isinstance(s, dict) and (s.get("seconds") or 0) >= MIN_SESSION_SECONDS),
                 key=lambda s: s.get("start", 0))
-    days = day_totals(ss)
-    played = sorted(d for d, secs in days.items() if secs >= MIN_SESSION_SECONDS)
+    days = day_totals(ss, turn_hour)
+    played = sorted(d for d, secs in day_totals(ss).items() if secs >= MIN_SESSION_SECONDS)   # pelo relógio
     good = sorted(d for d, secs in days.items() if secs >= STREAK_DAY_SECONDS)
     good_set = set(good)
     series: dict[str, list[tuple[date, float]]] = {}
@@ -347,11 +352,8 @@ def collect_facts(sessions: list[dict], today: date, goal_minutes: int = 0) -> F
     singles["comeback"] = next((b for a, b in zip(good, good[1:]) if (b - a).days >= COMEBACK_DAYS), None)
     modes: dict[date, set] = defaultdict(set)
     for s in ss:
-        for iso in (s.get("days") or {_dt(s.get("start", 0)).date().isoformat(): 1}):
-            try:
-                modes[date.fromisoformat(iso)].add(s.get("mode"))
-            except ValueError:
-                pass
+        for day in practice_days(s, turn_hour):
+            modes[day].add(s.get("mode"))
     singles["two_worlds"] = min((d for d, m in modes.items() if {"standalone", "plugin"} <= m), default=None)
     hosts: set[str] = set()
     singles["multi_daw"] = None
@@ -374,11 +376,12 @@ def collect_facts(sessions: list[dict], today: date, goal_minutes: int = 0) -> F
     per_day: dict[date, Counter] = defaultdict(Counter)
     singles["two_fronts"] = None
     for s in ss:
-        day = per_day[_end_date(s)]
+        when = practice_date(_end(s), turn_hour)
+        day = per_day[when]
         for name, secs in _seconds_by_name(s, "sources"):
             day[name.casefold()] += secs
         if min(day["guitar"], day["bass"]) >= TWO_FRONTS_SECONDS:
-            singles["two_fronts"] = _end_date(s)
+            singles["two_fronts"] = when
             break
     amp_totals: Counter = Counter()
     singles["loyal_amp"] = None
@@ -572,10 +575,13 @@ class AchievementTracker:
         except (TypeError, ValueError):     # meta escrita errada no config.json: fica sem meta
             return 0
 
+    def _facts(self, today: date | None) -> Facts:
+        return collect_facts(self.stats.snapshot(), today or self.stats.today(), self._goal(), self.stats.turn_hour())
+
     def check(self, today: date | None = None) -> list[Unlock]:
         """Refaz a conta e devolve as marcas novas, na ordem do catálogo. Na primeira vez (sem arquivo),
         o que o histórico já tinha entra como visto, sem aviso, e `first_run_count` diz quantas eram."""
-        facts = collect_facts(self.stats.snapshot(), today or date.today(), self._goal())
+        facts = self._facts(today)
         now = self.now()
         with self._lock:
             permanent = self._permanent()
@@ -624,7 +630,7 @@ class AchievementTracker:
             if self._results:
                 return list(self._results)
             permanent = self._permanent()
-        return evaluate(collect_facts(self.stats.snapshot(), today or date.today(), self._goal()), permanent)
+        return evaluate(self._facts(today), permanent)
 
     def unseen(self) -> set[str]:
         """As marcas destravadas que a pessoa ainda não viu na página Conquistas."""

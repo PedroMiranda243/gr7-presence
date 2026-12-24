@@ -189,3 +189,24 @@ com uma meta mais alta, e não daria para saber o que já foi avisado.
 **Preço.** A conta passa por todas as sessões a cada minuto: cerca de 25 ms com cinco anos de prática
 diária (`tests/test_achievements.py` confere com folga). Mudar uma marca do catálogo muda o que conta
 dali em diante, mas não tira o que já foi registrado.
+
+## D11. O dia de prática vira de madrugada
+
+**Situação.** O programa contava o dia do relógio. Uma sessão das 23 h às 2 h virava dois dias: cada um
+podia ficar sem a meta, e a sequência quebrava quando uma noite começava antes da meia-noite e a seguinte,
+depois. Acontece com todo mundo que toca à noite.
+
+**Decisão.** Em 2026-12-24, o dia de prática passou a virar às 4 h para todo mundo, com a hora nos Ajustes
+(meia-noite ou de 3 h a 6 h). O dono do projeto comparou os horários com um histórico real: às 5 h, quem
+toca perto dessa hora tem a sessão contada na noite anterior e perde o dia seguinte.
+- **A conta é feita ao ler.** O `stats.json` continua com o total de cada dia do relógio, e o
+  `stats.practice_days` separa o trecho antes da virada. Mudar a hora refaz todo o histórico, e uma versão
+  antiga do programa lê o arquivo sem problema.
+- **Conquistas.** As de dias usam o dia de prática; as de data e hora usam o relógio. As marcas já
+  registradas são permanentes (D10), então juntar noites não tira nenhuma.
+
+**Alternativas.** Gravar o dia de prática na sessão: prenderia o histórico à hora escolhida no dia. Deixar
+desligado por padrão: quem mais precisa não saberia que existe.
+
+**Preço.** Os números de quem já usa mudam ao atualizar, e o `CHANGELOG.md` avisa. A sessão que passa pela
+hora da virada é dividida na proporção do relógio, porque o arquivo não guarda minuto a minuto.

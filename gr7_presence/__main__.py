@@ -8,7 +8,7 @@ import sys
 import threading
 from logging.handlers import RotatingFileHandler
 
-from .config import DATA_DIR, LOG_PATH, STATS_PATH, Config
+from .config import DATA_DIR, LOG_PATH, STATS_PATH, Config, turn_hour
 
 
 def _setup_logging(debug: bool, console: bool) -> None:
@@ -35,7 +35,9 @@ def _preview(config: Config) -> int:
     t = Translator(config["language"])
     preset = PresetReader().read()
     target = Target("standalone", 0, time.time() - 3600)
-    summary = Stats(STATS_PATH).summary()
+    stats = Stats(STATS_PATH)
+    stats.turn_hour = lambda: turn_hour(config)
+    summary = stats.summary()
     for card in build_cards(preset, target, summary, config, t):
         activity = build_activity(card, target, config, t, preset.edition if preset else None, "7.0.2")
         print(json.dumps(activity, ensure_ascii=False, indent=2))

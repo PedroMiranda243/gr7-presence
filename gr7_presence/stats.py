@@ -9,7 +9,9 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from datetime import time as clock_time
 from pathlib import Path
+from typing import Callable
 
 log = logging.getLogger(__name__)
 
@@ -35,8 +37,49 @@ def _day(ts: float) -> str:
     return datetime.fromtimestamp(ts).date().isoformat()
 
 
-def _streaks(days: dict[str, float], today: date) -> tuple[int, int]:
-    good = {date.fromisoformat(d) for d, secs in days.items() if secs >= STREAK_DAY_SECONDS}
+# ---- o dia de prática --------------------------------------------------------------------------------
+# Quem toca das 23 h às 2 h tocou numa noite só. O dia de prática vira numa hora da madrugada (4 h por
+# padrão), e não à meia-noite. O stats.json continua guardando o dia do relógio: a conta é feita ao ler,
+# então mudar a hora nos Ajustes refaz tudo, sem mexer no que está gravado.
+def practice_date(ts: float, turn_hour: int = 0) -> date:
+    """O dia de prática de um instante: antes de `turn_hour`, ainda é o dia anterior."""
+    when = datetime.fromtimestamp(ts)
+    return when.date() - timedelta(days=1) if when.hour < turn_hour else when.date()
+
+
+def practice_days(session: dict, turn_hour: int = 0) -> dict[date, float]:
+    """Segundos de uma sessão por dia de prática. O que está gravado é o total de cada dia do relógio; o
+    trecho antes da virada vai para o dia anterior. Só a sessão que passa pela virada precisa ser
+    dividida, na proporção do relógio."""
+    start = float(session.get("start") or 0)
+    seconds = float(session.get("seconds") or 0)
+    end = max(start, float(session.get("end") or start + seconds))
+    out: dict[date, float] = {}
+    for iso, secs in (session.get("days") or {_day(start): seconds}).items():
+        try:
+            day = date.fromisoformat(iso)
+        except ValueError:              # dia escrito errado à mão no stats.json: fica de fora
+            continue
+        before = 0.0
+        if turn_hour > 0:
+            midnight = datetime.combine(day, clock_time())
+            a = max(start, midnight.timestamp())
+            b = min(end, (midnight + timedelta(days=1)).timestamp())
+            turn = midnight.replace(hour=turn_hour).timestamp()
+            if b > a:
+                before = min(1.0, max(0.0, (turn - a) / (b - a)))
+            else:                       # o dia gravado não bate com o começo e o fim: vale o começo
+                before = 1.0 if a < turn else 0.0
+        if before > 0:
+            previous = day - timedelta(days=1)
+            out[previous] = out.get(previous, 0.0) + secs * before
+        if before < 1:
+            out[day] = out.get(day, 0.0) + secs * (1 - before)
+    return out
+
+
+def _streaks(days: dict[date, float], today: date) -> tuple[int, int]:
+    good = {d for d, secs in days.items() if secs >= STREAK_DAY_SECONDS}
     # Sequência atual: termina hoje ou, se hoje ainda não conta, ontem.
     cursor = today if today in good else today - timedelta(days=1)
     current = 0
@@ -60,6 +103,8 @@ class Stats:
         self._lock = threading.Lock()
         self._last_save = 0.0
         self._tick_at = time.time()
+        # A hora em que o dia de prática vira. O `app` liga na opção `day_turn_hour`; sozinha, meia-noite.
+        self.turn_hour: Callable[[], int] = lambda: 0
         self._load()
 
     # ---- persistência --------------------------------------------------------------------
@@ -154,31 +199,33 @@ class Stats:
         with self._lock:
             return list(self.sessions) + ([dict(self.current)] if self.current else [])
 
+    def today(self) -> date:
+        """O dia de prática de agora: às 2 h da manhã, com a virada às 4 h, ainda é ontem."""
+        return practice_date(time.time(), self.turn_hour())
+
+    def day_totals(self, sessions: list[dict] | None = None) -> dict[date, float]:
+        """Segundos tocados por dia de prática, com a sessão de agora."""
+        return day_totals(self.snapshot() if sessions is None else sessions, self.turn_hour())
+
     def seconds_on(self, day: date) -> float:
-        """Segundos tocados num dia, com a sessão de agora."""
-        key = day.isoformat()
-        total = 0.0
-        for s in self.snapshot():
-            days = s.get("days")
-            total += days.get(key, 0.0) if days else (s.get("seconds", 0.0) if _day(s.get("start", 0)) == key else 0.0)
-        return total
+        """Segundos tocados num dia de prática, com a sessão de agora."""
+        return self.day_totals().get(day, 0.0)
 
     def summary(self, top: int = 5, recent: int = 8, today: date | None = None) -> Summary:
-        today = today or date.today()
+        today = today or self.today()
         with self._lock:
             sessions = list(self.sessions) + ([dict(self.current)] if self.current else [])
-        days: Counter = Counter()
+        days = self.day_totals(sessions)
         presets: Counter = Counter()
         amps: Counter = Counter()
         for s in sessions:
-            days.update(s.get("days") or {_day(s.get("start", 0)): s.get("seconds", 0)})
             presets.update(s.get("presets") or {})
             amps.update(s.get("amps") or {})
         week_start = today - timedelta(days=6)
-        week = sum(v for d, v in days.items() if week_start <= date.fromisoformat(d) <= today)
-        streak, best = _streaks(dict(days), today)
+        week = sum(v for d, v in days.items() if week_start <= d <= today)
+        streak, best = _streaks(days, today)
         return Summary(
-            today=days.get(today.isoformat(), 0.0),
+            today=days.get(today, 0.0),
             week=week,
             total=sum(days.values()),
             sessions=len(sessions),
@@ -198,12 +245,13 @@ class Bar:
     current: bool      # hoje, esta semana ou este mês
 
 
-def day_totals(sessions: list[dict]) -> dict[date, float]:
-    """Segundos tocados por dia."""
-    days: Counter = Counter()
+def day_totals(sessions: list[dict], turn_hour: int = 0) -> dict[date, float]:
+    """Segundos tocados por dia de prática (o do relógio, com `turn_hour` 0)."""
+    days: dict[date, float] = {}
     for s in sessions:
-        days.update(s.get("days") or {_day(s.get("start", 0)): s.get("seconds", 0)})
-    return {date.fromisoformat(d): secs for d, secs in days.items()}
+        for day, secs in practice_days(s, turn_hour).items():
+            days[day] = days.get(day, 0.0) + secs
+    return days
 
 
 def week_start(d: date) -> date:
@@ -245,14 +293,15 @@ def period_bars(days: dict[date, float], today: date, period: str) -> list[Bar]:
     return bars
 
 
-def top_in(sessions: list[dict], field: str, since: date | None, n: int = 5) -> list[tuple[str, float]]:
+def top_in(sessions: list[dict], field: str, since: date | None, n: int = 5,
+           turn_hour: int = 0) -> list[tuple[str, float]]:
     """Os `n` presets (field="presets") ou amplificadores ("amps") mais tocados desde `since`."""
     total: Counter = Counter()
     for s in sessions:
-        if since is None or datetime.fromtimestamp(s.get("start", 0)).date() >= since:
+        if since is None or practice_date(s.get("start", 0), turn_hour) >= since:
             total.update(s.get(field) or {})
     return total.most_common(n)
 
 
-def sessions_since(sessions: list[dict], since: date) -> int:
-    return sum(1 for s in sessions if datetime.fromtimestamp(s.get("start", 0)).date() >= since)
+def sessions_since(sessions: list[dict], since: date, turn_hour: int = 0) -> int:
+    return sum(1 for s in sessions if practice_date(s.get("start", 0), turn_hour) >= since)

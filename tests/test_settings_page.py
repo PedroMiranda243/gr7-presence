@@ -151,6 +151,36 @@ class SettingsPageTest(unittest.TestCase):
         self.assertEqual(self.saved()["activity_type"], "watching")
 
 
+class DayTurnTest(unittest.TestCase):
+    """A hora em que o dia de prática vira, na seção Prática."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.config = Config(Path(tmp.name) / "config.json")
+        self.page = SettingsPage(self.config, Stats(Path(tmp.name) / "stats.json"), autostart=FakeAutostart())
+        self.page.host = mock.Mock()
+
+    def options(self, lang="pt"):
+        self.page.host.open_menu.reset_mock()
+        next(r for r in self.page.render(538, 1.0, Translator(lang)).regions if r.key == "day_turn_hour").action()
+        return self.page.host.open_menu.call_args.args
+
+    def test_pick_an_hour(self):
+        args = self.options()
+        self.assertEqual([label for _h, label in args[3]], ["Meia-noite", "3 h", "4 h", "5 h", "6 h"])
+        self.assertEqual(args[4], 4)
+        args[5](0)                                              # escolheu meia-noite: 0 não pode virar o padrão
+        self.assertEqual(json.loads(self.config.path.read_text(encoding="utf-8"))["day_turn_hour"], 0)
+        self.assertEqual(self.options("en")[4], 0)
+
+    def test_hour_written_by_hand(self):
+        self.config.update("day_turn_hour", 2)
+        self.assertIn((2, "2 h"), self.options()[3])
+        self.config.update("day_turn_hour", "tarde")
+        self.assertEqual(self.options()[4], 4)
+
+
 class AchievementOptionsTest(unittest.TestCase):
     """As três opções das conquistas, na seção Prática, e o cartão de 24 h na prévia do perfil."""
 

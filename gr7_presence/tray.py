@@ -12,6 +12,7 @@ import logging
 import queue
 import threading
 import tkinter as tk
+from datetime import date
 from pathlib import Path
 
 import pystray
@@ -146,10 +147,11 @@ class TrayUI:
             return
         self._update_page = UpdatePage(lambda: self.app.updates.available, __version__, on_confirm=self._download,
                                        on_later=lambda: self._main_window and self._main_window.show("dashboard"))
-        pages = [DashboardPage(self.app),
-                 StatsPage(self.app.stats, lambda: self.app.config["daily_goal_minutes"],
-                           achievements=self.app.achievements),
-                 AchievementsPage(self.app.achievements),
+        today = self.app.stats.today   # o dia de prática: de madrugada, ainda é ontem
+        pages = [DashboardPage(self.app, today=today),
+                 StatsPage(self.app.stats, lambda: self.app.config["daily_goal_minutes"], today=today,
+                           achievements=self.app.achievements, clock_today=date.today),
+                 AchievementsPage(self.app.achievements, today=today),
                  SettingsPage(self.app.config, self.app.stats, self.app.library, lambda: self.app.last_state,
                               achievements=self.app.achievements),
                  self._update_page]

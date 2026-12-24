@@ -243,6 +243,12 @@ janela da lista, não ao desenho dentro dela, e com o x e o y do evento zerados.
 tratado só no desenho, e o clique fora se perdia. Trate o clique na janela da lista, pelas coordenadas
 de tela (`x_root`, `y_root`). O `MenuTest` de `tests/test_main_window.py` gera esse clique.
 
+**"Hoje" não é `date.today()`.** O dia de prática vira de madrugada (`day_turn_hour`, 4 h por padrão): à 1 h
+da manhã, "hoje" ainda é ontem. Para meta, sequência, gráfico e conquistas de dias, use `Stats.today()`,
+`Stats.seconds_on()` e `day_totals(sessões, hora)`; com `date.today()`, a meta zera à meia-noite no meio da
+sessão. O campo `days` gravado na sessão é do relógio, então não o some direto. Só o que fala de data e
+hora de verdade usa o relógio: Coruja, Natal, sexta-feira 13 e o "hoje, 20:15" das sessões recentes.
+
 **Conquista nova que sai sem aviso.** A janela pode abrir antes de o loop fazer a primeira conta das
 conquistas. Se a página chamasse `check()`, as marcas novas ficariam registradas pela janela, e o loop
 não as veria como novas: nada de aviso nem de cartão. As telas leem o `AchievementTracker.current()`,

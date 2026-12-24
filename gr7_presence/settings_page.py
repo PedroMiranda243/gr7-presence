@@ -18,7 +18,7 @@ from . import autostart as autostart_mod
 from . import ui_kit as K
 from .achievement_view import card_bits
 from .app import MIN_ROTATE_SECONDS
-from .config import DATA_DIR
+from .config import DATA_DIR, turn_hour
 from .detector import Target
 from .gr7_state import PresetInfo
 from .i18n import Translator, format_time
@@ -32,6 +32,7 @@ ROTATE_MAX = 60
 SLIDER_W = 150
 MIN_ROTATE = int(MIN_ROTATE_SECONDS)   # limite do Discord (AGENTS.md, regra 7)
 GOALS = [0, 15, 20, 30, 45, 60, 90, 120]
+TURN_HOURS = [0, 3, 4, 5, 6]   # quem escreveu 1 ou 2 no config.json vê a hora dele na lista também
 
 TITLE = K.Style(30, 800, K.TEXT, display=True, width=125, line=1.0)
 H3 = K.Style(15, 700, K.TEXT, display=True, width=112, line=1.2)
@@ -232,8 +233,11 @@ class SettingsPage:
         goal = self._goal()
         goals = [(g, t("goal_none") if g == 0 else f"{g} min" if g < 90 else format_time(g * 60))   # "60 min", "1 h 30"
                  for g in sorted(set(GOALS + [goal]))]
+        turn = turn_hour(self.config)
+        turns = [(h, t("turn_at", n=h) if h else t("turn_midnight")) for h in sorted(set(TURN_HOURS + [turn]))]
         rows_practice = [
             self._select_row("daily_goal_minutes", t("set_goal"), t("set_goal_hint"), goals, current=goal),
+            self._select_row("day_turn_hour", t("set_turn"), t("set_turn_hint"), turns, current=turn),
             self._switch_row(t, "notify_goal", t("set_goal_note"), t("set_goal_note_hint")),
             self._switch_row(t, "notify_achievements", t("set_ach_note"), t("set_ach_note_hint")),
             self._switch_row(t, "show_achievement_card", t("set_ach_card"), t("set_ach_card_hint")),
