@@ -468,6 +468,8 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   9 entre eles, a linha existe vazia nas únicas para os títulos alinharem), o nome (12,5/600), a linha
   de baixo (12, text-soft: "Prata · 88 de 100 h", "em 07/11" ou o que fazer) e a barra fina de 4 px
   até o próximo nível, na cor dele.
+- **Meta da semana:** só com meta definida, no pé do painel "Meta de hoje": "Nesta semana" (13/600) e, à
+  direita, "3 h 40 de 5 h" (13, muted) sobre uma barra de 6 px, mais fina que a do dia (10 px).
 - **Conquista nova (painel do Painel):** o primeiro painel de baixo, enquanto houver conquista não
   vista. Medalha de 52 à esquerda; à direita, o nome com o nível (Archivo 700, 15), o que ela diz
   (Body SM, muted) e "+40 pontos · nível 7" (13/600, âmbar), com "e mais N" quando saíram outras;

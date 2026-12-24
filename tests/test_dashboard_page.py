@@ -44,7 +44,7 @@ class FakeApp:
         self.paused = paused
 
 
-class DashboardTest(unittest.TestCase):
+class DashboardCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -59,6 +59,8 @@ class DashboardTest(unittest.TestCase):
         self.stats.sessions.append({"start": start, "seconds": secs, "days": {day.isoformat(): secs},
                                     "presets": {preset: secs}, "last_preset": preset})
 
+
+class DashboardTest(DashboardCase):
     def test_renders_every_state(self):
         for scale in (1.0, 1.5):
             self.assertEqual(self.page.render(882, scale, self.t).image.width, round(882 * scale))
@@ -127,6 +129,31 @@ class DashboardTest(unittest.TestCase):
         self.assertIn("minimizada", rows[2][3])
         rows = self.page._connections(self.t, None)
         self.assertEqual([r[2] for r in rows], ["fechado", "fechado", "esperando"])
+
+
+class WeeklyGoalTest(DashboardCase):
+    """A segunda barra da "Meta de hoje", só com meta da semana definida."""
+
+    def texts(self):
+        with mock.patch.object(K.Painter, "text", autospec=True, side_effect=K.Painter.text) as text:
+            r = self.page.render(882, 1.0, self.t)
+        return r, [call.args[3] for call in text.call_args_list]
+
+    def test_week_bar(self):
+        self.played(TODAY - timedelta(days=7), 300)              # sábado passado: outra semana
+        self.played(TODAY - timedelta(days=6), 90)               # domingo
+        self.played(TODAY, 130)
+        without, shown = self.texts()
+        self.assertNotIn("Nesta semana", shown)
+        self.app.config["weekly_goal_hours"] = 5
+        with_goal, shown = self.texts()
+        self.assertIn("3 h 40 de 5 h", shown)
+        self.assertGreaterEqual(with_goal.height, without.height)
+        for scale in (1.0, 1.25, 1.5, 2.0):
+            for width in (782, 882, 1042, 1842):
+                self.assertEqual(self.page.render(width, scale, self.t).image.width, round(width * scale))
+        self.app.config["weekly_goal_hours"] = 1                 # passou da meta: a barra não sai do painel
+        self.assertIn("3 h 40 de 1 h", self.texts()[1])
 
 
 class AchievementPanelTest(unittest.TestCase):

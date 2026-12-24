@@ -75,6 +75,7 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `assets.py` | Plano B quando o Discord não reconhece as imagens | — |
 | `stats.py` | Sessões de prática e os números das estatísticas (barras, sequência) | Desenhar |
 | `backup.py` | As cópias de segurança: uma por dia em `dados\copias\`, a segunda pasta, a limpeza das antigas e a leitura conferida de uma cópia | Trocar os dados do programa (`PresenceApp.restore`) |
+| `reminders.py` | Os avisos dos Extras: quando avisar (resumo da semana, lembrete da meta e de descanso), os textos e o que já foi avisado, em `dados\avisos.json` | Mandar o aviso (`app.on_note`) |
 | `achievements.py` | O catálogo das conquistas, a conta a partir das sessões, os pontos e o registro em `dados\conquistas.json` | Desenhar, avisar ou falar com o Discord |
 | `achievement_view.py` | O que se mostra de uma conquista: nome com nível, números, cor da medalha, as frases do aviso, do cartão do Discord e do destaque do Painel | Desenhar, mandar o aviso ou falar com o Discord |
 | `main_window.py` | A janela principal: barra lateral, rolagem, cliques, barra de título escura | Desenhar o conteúdo das páginas |
@@ -133,6 +134,9 @@ Lançar uma versão: `docs/lancar-versao.md`. Nunca crie a tag à mão sem segui
 - Antes de afirmar como o Guitar Rig se comporta, meça (capture, leia o arquivo, rode o
   `inspect_gr7.py`). Várias suposições razoáveis deste projeto estavam erradas (seção 7).
 - Leia o diff inteiro antes do commit: quem assina é o dono do repositório.
+- **O que aparece sozinho vem desligado.** Aviso novo, janela por cima do Guitar Rig ou coisa parecida entra
+  na seção Extras dos Ajustes, desligado: foi pedido do dono do projeto, para não atrapalhar quem só quer o
+  perfil no Discord.
 - **O visual tem dono.** A direção "Palco" foi escolhida pelo dono do projeto a partir de exemplos, com o
   pedido de ficar exatamente como neles. Antes de mexer numa tela, leia `PRODUCT.md`, o `DESIGN.md` e
   o contrato em `.impeccable/surfaces/`. Cor nova entra no `ui_kit.py`, com nome. Tela nova ou mudança

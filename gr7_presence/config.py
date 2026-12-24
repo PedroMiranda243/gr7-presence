@@ -43,6 +43,13 @@ DEFAULTS: dict = {
     "show_streak": True,
     # Meta diária de prática, em minutos (0 = sem meta). Aparece nas Estatísticas.
     "daily_goal_minutes": 30,
+    # Meta da semana, em horas (0 = sem meta). A semana começa no domingo. É uma segunda barra no Painel.
+    "weekly_goal_hours": 0,
+    # Extras, desligados até a pessoa ligar: o resumo no começo da semana; a hora (1 a 23) em que lembra da
+    # meta do dia, se ainda falta tempo; e depois de quantos minutos seguidos sugere descansar (0 = desligado).
+    "notify_week": False,
+    "goal_reminder_hour": 0,
+    "rest_reminder_minutes": 0,
     # A hora em que o dia de prática vira, de 0 (meia-noite) a 6. Tocar das 23 h às 2 h conta como um dia só
     # na meta, na sequência, nas estatísticas e nas conquistas de dias.
     "day_turn_hour": 4,
@@ -99,6 +106,15 @@ def turn_hour(config) -> int:
     except (TypeError, ValueError):
         return DEFAULTS["day_turn_hour"]
     return hour if 0 <= hour <= MAX_TURN_HOUR else DEFAULTS["day_turn_hour"]
+
+
+def whole(config, key: str, top: int) -> int:
+    """Uma opção que é um número inteiro de 0 a `top`; escrita errada no config.json, vale 0 (desligada)."""
+    try:
+        value = int(config[key] or 0)
+    except (TypeError, ValueError):
+        return 0
+    return value if 0 <= value <= top else 0
 
 
 class Config:
