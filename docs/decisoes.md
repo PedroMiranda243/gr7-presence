@@ -210,3 +210,22 @@ desligado por padrão: quem mais precisa não saberia que existe.
 
 **Preço.** Os números de quem já usa mudam ao atualizar, e o `CHANGELOG.md` avisa. A sessão que passa pela
 hora da virada é dividida na proporção do relógio, porque o arquivo não guarda minuto a minuto.
+
+## D12. Cópias de segurança em zip, com uma segunda pasta que a pessoa escolhe
+
+**Situação.** Meses de prática e de conquistas ficavam só em `dados\`, dentro da pasta do programa (D3).
+Apagar a pasta, trocar de PC ou estragar o arquivo levava tudo.
+
+**Decisão.** O programa faz uma cópia por dia em que algo mudou, num zip com os três arquivos de quem usa.
+- **Em `dados\copias\`, sempre.** Protege de arquivo estragado e de restaurar a data errada.
+- **Na segunda pasta, se a pessoa escolher uma.** É a que protege de perder a pasta do programa. O programa
+  recusa uma pasta dentro da dele, não cria a pasta se o disco estiver desligado e leva depois o que faltou.
+- **Restaurar é em três passos:** conferir a cópia inteira, copiar o estado de agora e só então trocar.
+- **Cópia igual à última não é feita,** e arquivo estragado não entra: as duas coisas empurrariam cópias boas
+  para fora da lista.
+
+**Alternativas.** Gravar também em `%APPDATA%` ou em Documentos sem perguntar: volta ao problema do D3 e
+espalha arquivos pelo PC da pessoa. Enviar para a nuvem: exigiria conta e tiraria os dados do PC.
+
+**Preço.** Quem não escolhe a segunda pasta continua sem proteção contra perder a pasta do programa; a tela
+diz isso. A cópia do dia é feita na primeira volta do loop, então a prática de hoje entra na de amanhã.

@@ -153,7 +153,7 @@ class TrayUI:
                            achievements=self.app.achievements, clock_today=date.today),
                  AchievementsPage(self.app.achievements, today=today),
                  SettingsPage(self.app.config, self.app.stats, self.app.library, lambda: self.app.last_state,
-                              achievements=self.app.achievements),
+                              achievements=self.app.achievements, backups=self.app.backups, restore=self.app.restore),
                  self._update_page]
         available = lambda: self.app.updates.available.version if self.app.updates.available else None
         # O idioma vem direto do config: mudar nos Ajustes troca a janela na hora, sem esperar o loop.

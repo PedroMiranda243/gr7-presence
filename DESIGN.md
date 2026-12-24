@@ -482,7 +482,10 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
 - **Style:** field, contorno field-line, raio 10, 34 de altura, texto Body com 12 px de respiro. O texto
   digitável é um `tk.Entry` posto por cima do desenho; o texto de exemplo fica em faint.
 - **Focus:** contorno âmbar e um halo focus-ring de 3 px (raio 13) em volta.
-- **Error:** contorno laranja no campo e a mensagem em Brasa logo abaixo, dizendo o que fazer.
+- **Error:** contorno laranja no campo e a mensagem em Brasa logo abaixo, dizendo o que fazer. Numa linha
+  dos Ajustes sem campo (cópia de segurança), a própria dica vira a mensagem, em Brasa.
+- **Confirmação:** ação que troca dados (restaurar) pergunta na própria linha, com "Cancelar" e a ação, os
+  dois em botão secundário. Não abre janela.
 - **Escolha:** igual ao campo, com a seta `down` de 14 px; abre uma lista de opções (field, raio 10,
   itens de 32 px, item com o mouse em selected, o atual com um `check` âmbar). Um clique fora da lista
   (até no próprio campo) ou arrastar a janela fecha a lista sem escolher, e esse clique não aciona o

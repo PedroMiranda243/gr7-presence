@@ -53,6 +53,8 @@ DEFAULTS: dict = {
     "notify_achievements": True,
     "show_achievement_card": True,
     "show_level": False,
+    # A segunda pasta das cópias de segurança, além de dados\copias (ex.: uma no OneDrive). Vazia, não há.
+    "backup_folder": "",
     # Notificação do Windows quando o Guitar Rig é minimizado (uma por vez que ele é aberto).
     "notify_minimized": True,
     # A janela de primeira abertura já apareceu (ela aparece uma vez, depois de instalar).
@@ -147,6 +149,18 @@ class Config:
         de DAWs e reenvia o cartão."""
         self.data[key] = value
         self.save()
+        self._mtime = None
+
+    def replace(self, data: dict, keep: tuple[str, ...] = ()) -> None:
+        """Troca as opções pelas de uma cópia de segurança, menos as de `keep`, que ficam como estão."""
+        before = self.data
+        now = {key: self[key] for key in keep}
+        self.data = _merge(DEFAULTS, {k: v for k, v in data.items() if k in DEFAULTS}) | now
+        try:
+            self.save()
+        except OSError:
+            self.data = before
+            raise
         self._mtime = None
 
     def reload_if_changed(self) -> bool:

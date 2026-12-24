@@ -50,6 +50,7 @@ Precisa de Windows 10 ou 11, do Guitar Rig 7 e do Discord desktop (o Discord no 
 - **Modo plugin.** Com o Guitar Rig 7 aberto como VST3 numa DAW (REAPER, FL Studio, Ableton, Studio One, Cubase, Bitwig, Cakewalk…), mostra "🎛️ Guitar Rig 7 no REAPER".
 - **Estatísticas de prática.** Gráfico dos últimos 14 dias (ou por semana, ou por mês) com a meta do dia, sequência de dias seguidos 🔥 (vale a partir de 5 min por dia), recorde, as conquistas mais recentes, calendário dos dias tocados, presets e amps mais usados e as sessões recentes. Tudo fica no seu PC.
 - **Conquistas.** São 35, em grupos como Prática, Constância, Timbres e Estúdio. As de níveis vão do Bronze ao Diamante; há também conquistas únicas e 5 secretas, que aparecem com "?" até você destravar. Cada uma soma pontos para o seu nível de músico, e a linha do tempo mostra o dia em que saiu. A conta começa na sua primeira sessão, então o que você já tocou também vale. Quando sai uma nova, vem um aviso do Windows e um cartão no Discord por 24 horas.
+- **Cópia de segurança.** Uma por dia, feita sozinha, das estatísticas, conquistas e ajustes, com restauração pela data. Em Ajustes dá para escolher uma segunda pasta, no OneDrive ou em outro disco, que protege o histórico se a pasta do programa se perder.
 - **Janela do programa.** Painel com o que está no seu perfil agora, Estatísticas, Conquistas e Ajustes, no visual escuro do programa.
 - **Bandeja do sistema.** Ponto verde quando está no Discord, cinza quando está esperando. Menu curto: abrir a janela, pausar por 1 hora ou até você voltar, e atualizar quando sai versão nova.
 - **Ícone próprio.** Um pedal vermelho na bandeja, na barra de tarefas e nos atalhos, diferente do ícone do Guitar Rig 7 para não confundir os dois abertos ao mesmo tempo.
@@ -91,6 +92,7 @@ Clique com o botão direito no ícone da bandeja, escolha **Abrir o GR7 Presence
 | `notify_achievements` | `true` | Notificação do Windows quando sai uma conquista |
 | `show_achievement_card` | `true` | Cartão "🏆 Conquista: …" no rodízio por 24 horas depois de uma conquista nova |
 | `show_level` | `false` | Mostra o seu nível de músico ao passar o mouse no ícone pequeno do tempo de prática e da conquista |
+| `backup_folder` | `""` | Segunda pasta das cópias de segurança, além de `dados\copias` (vazia = só lá) |
 | `notify_minimized` | `true` | Notificação quando o Guitar Rig é minimizado (o perfil para no último preset) |
 | `detect_plugin_hosts` | `true` | Procura o Guitar Rig 7 como VST3 dentro de DAWs |
 | `check_updates` | `true` | Confere uma vez por dia se saiu versão nova |
