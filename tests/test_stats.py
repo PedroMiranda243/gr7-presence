@@ -112,7 +112,7 @@ class StatsTest(unittest.TestCase):
 class StreakTest(unittest.TestCase):
     def test_streak_rules(self):
         today = date(2026, 10, 26)
-        day = lambda n: (today - timedelta(days=n)).isoformat()
+        day = lambda n: today - timedelta(days=n)
         full = stats_mod.STREAK_DAY_SECONDS
         # hoje ainda não tocou: a sequência que terminou ontem continua valendo
         self.assertEqual(_streaks({day(1): full, day(2): full}, today), (2, 2))

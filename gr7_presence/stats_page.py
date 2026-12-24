@@ -82,10 +82,11 @@ class StatsPage:
     label_key = "nav_stats"
 
     def __init__(self, stats: Stats, goal_minutes: Callable[[], int], today: Callable[[], date] = date.today,
-                 achievements: AchievementTracker | None = None):
+                 achievements: AchievementTracker | None = None, clock_today: Callable[[], date] | None = None):
         self.stats = stats
         self.goal_minutes = goal_minutes
-        self.today = today
+        self.today = today                 # o dia de prática (Stats.today)
+        self.clock_today = clock_today or today   # o do relógio, para o "hoje, 20:15" das sessões recentes
         self.achievements = achievements   # sem o registro (testes), a conta é feita aqui
         self.period = "days"
         self.on_change: Callable[[], None] = lambda: None
@@ -99,7 +100,8 @@ class StatsPage:
     def _collect(self) -> dict:
         today = self.today()
         sessions = self.stats.snapshot()
-        days = day_totals(sessions)
+        turn = self.stats.turn_hour()
+        days = day_totals(sessions, turn)
         summary = self.stats.summary(top=5, recent=5, today=today)
         try:
             goal = max(0, int(self.goal_minutes() or 0))
@@ -111,17 +113,17 @@ class StatsPage:
             "today": today, "days": days, "summary": summary, "goal": goal,
             "empty": summary.total <= 0,
             "bars": period_bars(days, today, self.period),
-            "presets": top_in(sessions, "presets", since),
-            "amps": top_in(sessions, "amps", since),
+            "presets": top_in(sessions, "presets", since, turn_hour=turn),
+            "amps": top_in(sessions, "amps", since, turn_hour=turn),
             "achievements": self._achievements(sessions, today, goal),
-            "week_sessions": sessions_since(sessions, today - timedelta(days=6)),
+            "week_sessions": sessions_since(sessions, today - timedelta(days=6), turn),
             "live_start": current.get("start") if current else None,
         }
 
     def _achievements(self, sessions: list[dict], today: date, goal: int) -> list[Result]:
         if self.achievements is not None:
             return self.achievements.current(today)
-        return evaluate(collect_facts(sessions, today, goal))
+        return evaluate(collect_facts(sessions, today, goal, self.stats.turn_hour()))
 
     def _facts(self, d: dict, t: Translator) -> list[tuple[str | None, str]]:
         s = d["summary"]
@@ -367,7 +369,7 @@ class StatsPage:
             if i:
                 p.hline(x, x + w, top, K.PANEL_LINE)
             when = datetime.fromtimestamp(s.get("start", 0))
-            if when.date() == d["today"]:
+            if when.date() == self.clock_today():
                 label = t("today_at", time=when.strftime("%H:%M"))
             else:
                 label = f"{weekdays[(when.weekday() + 1) % 7]} {t('date_short', d=when.day, m=when.month)}, {when:%H:%M}"

@@ -22,6 +22,8 @@ STATS_PATH = DATA_DIR / "stats.json"
 ACHIEVEMENTS_PATH = DATA_DIR / "conquistas.json"   # as conquistas já destravadas (achievements.py)
 LOG_PATH = DATA_DIR / "gr7_presence.log"
 
+MAX_TURN_HOUR = 6   # depois disso já é manhã, e tocar cedo contaria para o dia anterior
+
 DEFAULTS: dict = {
     # Application ID do app "Guitar Rig 7" no Discord Developer Portal.
     "client_id": "1564119765943984278",
@@ -41,6 +43,9 @@ DEFAULTS: dict = {
     "show_streak": True,
     # Meta diária de prática, em minutos (0 = sem meta). Aparece nas Estatísticas.
     "daily_goal_minutes": 30,
+    # A hora em que o dia de prática vira, de 0 (meia-noite) a 6. Tocar das 23 h às 2 h conta como um dia só
+    # na meta, na sequência, nas estatísticas e nas conquistas de dias.
+    "day_turn_hour": 5,
     # Notificação do Windows quando a meta do dia é batida.
     "notify_goal": True,
     # Conquistas: notificação do Windows quando sai uma; o cartão "🏆 Conquista: …" no rodízio por 24 h; e
@@ -83,6 +88,15 @@ def _merge(base: dict, override: dict) -> dict:
         else:
             out[key] = value
     return out
+
+
+def turn_hour(config) -> int:
+    """A hora em que o dia de prática vira, de 0 a 6. Escrita errada no config.json, vale a padrão."""
+    try:
+        hour = int(config["day_turn_hour"])
+    except (TypeError, ValueError):
+        return DEFAULTS["day_turn_hour"]
+    return hour if 0 <= hour <= MAX_TURN_HOUR else DEFAULTS["day_turn_hour"]
 
 
 class Config:

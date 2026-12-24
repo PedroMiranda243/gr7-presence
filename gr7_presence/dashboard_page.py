@@ -265,7 +265,7 @@ class DashboardPage:
             return None
         s = recent[0]
         when = datetime.fromtimestamp(s.get("start", 0))
-        today = self.today()
+        today = datetime.fromtimestamp(self.now()).date()   # "hoje" e "ontem" do relógio, não o dia de prática
         if when.date() == today:
             day = t("today_word")
         elif when.date() == today - timedelta(days=1):

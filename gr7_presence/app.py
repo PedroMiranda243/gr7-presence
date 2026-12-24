@@ -13,7 +13,7 @@ from typing import Callable
 
 from . import achievement_view
 from .achievements import AchievementTracker, Unlock
-from .config import ACHIEVEMENTS_PATH, DATA_DIR, Config
+from .config import ACHIEVEMENTS_PATH, DATA_DIR, Config, turn_hour
 from .assets import AssetResolver
 from .detector import Detector, Target, file_version
 from .discord_ipc import DiscordError, DiscordIPC
@@ -42,6 +42,7 @@ class PresenceApp:
         self.on_update: Callable[[Release], None] | None = None
         self.live_state_path = Path(live_state_path)
         self.stats = stats
+        stats.turn_hour = lambda: turn_hour(self.config)   # lida a cada conta: mudar nos Ajustes vale na hora
         # Ao lado do stats.json (em dados\ no programa; na pasta temporária nos testes).
         self.achievements = AchievementTracker(achievements_path or stats.path.with_name(ACHIEVEMENTS_PATH.name),
                                                stats, self._goal_minutes)
@@ -226,7 +227,7 @@ class PresenceApp:
             goal = int(self.config["daily_goal_minutes"] or 0) * 60
         except (TypeError, ValueError):
             goal = 0
-        today = today or date.today()
+        today = today or self.stats.today()
         seconds = self.stats.seconds_on(today)
         crossed = self._goal_day == today and self._goal_before < goal <= seconds
         self._goal_day, self._goal_before = today, seconds
