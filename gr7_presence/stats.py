@@ -101,6 +101,9 @@ class Stats:
         self.sessions: list[dict] = []
         self.current: dict | None = None
         self._lock = threading.Lock()
+        # Uma gravação por vez, do que se lê ao que se grava: a janela restaura uma cópia enquanto o loop
+        # salva a cada minuto, e um dos dois gravaria o histórico velho por cima do novo.
+        self.file_lock = threading.RLock()
         self._last_save = 0.0
         self._tick_at = time.time()
         # A hora em que o dia de prática vira. O `app` liga na opção `day_turn_hour`; sozinha, meia-noite.
@@ -124,16 +127,33 @@ class Stats:
             self.sessions = []
 
     def save(self) -> None:
-        with self._lock:
-            sessions = list(self.sessions)
-            if self.current and self.current["seconds"] >= MIN_SESSION_SECONDS:
-                sessions.append(dict(self.current))
-            payload = {"version": 1, "sessions": sessions}
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, self.path)
-        self._last_save = time.time()
+        with self.file_lock:
+            with self._lock:
+                sessions = list(self.sessions)
+                if self.current and self.current["seconds"] >= MIN_SESSION_SECONDS:
+                    sessions.append(dict(self.current))
+                payload = {"version": 1, "sessions": sessions}
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, self.path)
+            self._last_save = time.time()
+
+    def replace(self, sessions: list[dict]) -> None:
+        """Troca o histórico pelo de uma cópia de segurança e grava. A sessão que está acontecendo continua;
+        se a cópia foi feita no meio dela, o pedaço que veio na cópia sai, para não contar duas vezes.
+        OSError se não der para gravar, e o histórico de antes volta."""
+        with self.file_lock:
+            with self._lock:
+                before = self.sessions
+                start = self.current.get("start") if self.current else None
+                self.sessions = [s for s in sessions if start is None or s.get("start") != start]
+            try:
+                self.save()
+            except OSError:
+                with self._lock:
+                    self.sessions = before
+                raise
 
     def save_if_due(self, every: float = 60.0) -> None:
         if self.current and time.time() - self._last_save >= every:

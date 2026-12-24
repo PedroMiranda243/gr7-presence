@@ -11,12 +11,16 @@ import logging
 import os
 import threading
 import time
+from datetime import date
+from pathlib import Path
+from tkinter import filedialog
 from typing import Callable
 
 from . import __version__
 from . import autostart as autostart_mod
 from . import ui_kit as K
 from .achievement_view import card_bits
+from .backup import BackupError, Copy
 from .app import MIN_ROTATE_SECONDS
 from .config import DATA_DIR, turn_hour
 from .detector import Target
@@ -31,6 +35,7 @@ SIDE_W = 320                 # 20 de espaço + 276 da prévia + 24 de margem, co
 ROTATE_MAX = 60
 SLIDER_W = 150
 MIN_ROTATE = int(MIN_ROTATE_SECONDS)   # limite do Discord (AGENTS.md, regra 7)
+COPIES_PER_PAGE = 10
 GOALS = [0, 15, 20, 30, 45, 60, 90, 120]
 TURN_HOURS = [0, 3, 4, 5, 6]   # quem escreveu 1 ou 2 no config.json vê a hora dele na lista também
 
@@ -41,10 +46,20 @@ HINT = K.Style(13, 400, K.MUTED, line=1.4)   # com 13, as linhas quebram onde qu
 NOTE = K.Style(13, 400, K.MUTED, line=1.45)
 SMALL = K.Style(12, 400, K.MUTED, line=1.3)
 COUNT = K.Style(11.5, 400, K.FAINT, line=1.3)
+HINT_BAD = K.Style(13, 400, K.BAD, line=1.4)   # a dica de uma linha quando algo deu errado
 ERROR = K.Style(12.5, 400, K.BAD, line=1.4)
 VALUE = K.Style(13, 400, K.TEXT, line=1.3)
 SIDE_HINT = K.Style(12.5, 400, K.MUTED, line=1.45)
 ROTATION = K.Style(12, 400, K.MUTED, line=1.3)
+
+
+class Bad(str):
+    """A dica de uma linha que é um erro: sai em Brasa em vez de cinza."""
+
+
+def ask_folder(host, title: str) -> str:
+    """A janela do Windows para escolher uma pasta; "" se a pessoa desistir."""
+    return filedialog.askdirectory(parent=host.win, title=title, mustexist=True) if host else ""
 
 
 def valid_url(url: str) -> bool:
@@ -60,8 +75,14 @@ class SettingsPage:
     side_width = SIDE_W
 
     def __init__(self, config, stats, library=None, app_state: Callable[[], tuple | None] = lambda: None,
-                 autostart=autostart_mod, open_path: Callable[[object], None] = os.startfile, achievements=None):
+                 autostart=autostart_mod, open_path: Callable[[object], None] = os.startfile, achievements=None, backups=None,
+                 restore: Callable[[str], None] | None = None, pick_folder: Callable[..., str] = ask_folder):
         self.config = config
+        self.backups = backups             # as cópias de segurança; sem elas (testes), a seção não aparece
+        self.restore = restore             # PresenceApp.restore
+        self.pick_folder = pick_folder
+        self._restoring: Copy | None = None        # a cópia escolhida, esperando a confirmação
+        self._backup_note: dict[str, str] = {}     # o que dizer em cada linha da seção depois de uma ação
         self.achievements = achievements   # o registro das conquistas, para o cartão de 24 h na prévia
         self.stats = stats
         self.library = library
@@ -252,8 +273,10 @@ class SettingsPage:
             self._advanced_row(t),
         ]
         out = []
+        rows_backup = [(t("set_section_backup"), self._backup_rows(t))] if self.backups is not None else []
         for title, rows in ((t("set_section_show"), rows_show), (t("set_section_look"), rows_look),
-                            (t("set_section_practice"), rows_practice), (t("set_section_program"), rows_program)):
+                            (t("set_section_practice"), rows_practice), *rows_backup,
+                            (t("set_section_program"), rows_program)):
             heights = [self._row_height(m, w, row) for row in rows]
             out.append((title, 2 + 36 + 18 + 12 + sum(heights) - 9, self._rows_drawer(rows, heights)))
         buttons_h = self._buttons_height(m, w, t)
@@ -315,19 +338,148 @@ class SettingsPage:
             regions.extend(segs)
         return t("set_language"), "", width, 36, draw
 
-    def _advanced_row(self, t):
-        labels = [t("set_open_config"), t("set_open_logs")]
+    def _buttons_row(self, label, hint, buttons: list[tuple[str, Callable[[], None]]]):
+        """Uma linha com um ou mais botões secundários à direita."""
         m = K.Painter(1, 1, 1)
-        widths = [m.measure(lbl, K.BUTTON) + 28 for lbl in labels]
-        width = sum(widths) + 8
+        widths = [m.measure(text, K.BUTTON) + 28 for text, _action in buttons]
 
         def draw(p, x, y, regions, _fields):
-            bx = x
-            for label, bw, action in zip(labels, widths, (self._open_config, lambda: self.open_path(DATA_DIR))):
-                K.button(p, bx, y, label)
-                regions.append(K.Region(bx, y, bx + bw, y + 34, action, label))
-                bx += bw + 8
-        return t("set_advanced"), t("set_advanced_hint", version=__version__), width, 34, draw
+            for (text, action), bw in zip(buttons, widths):
+                K.button(p, x, y, text)
+                regions.append(K.Region(x, y, x + bw, y + 34, action, text))
+                x += bw + 8
+        return label, hint, sum(widths) + 8 * (len(buttons) - 1), 34, draw
+
+    def _advanced_row(self, t):
+        return self._buttons_row(t("set_advanced"), t("set_advanced_hint", version=__version__), [
+            (t("set_open_config"), self._open_config), (t("set_open_logs"), lambda: self.open_path(DATA_DIR))])
+
+    # ---- cópia de segurança ----
+    def on_show(self) -> None:
+        """A página abriu: relê a segunda pasta (noutra thread) e esquece o que foi dito da última vez."""
+        self._restoring, self._backup_note = None, {}
+        if self.backups is not None:
+            self.backups.sync_in_background()
+
+    def _copy_label(self, copy: Copy, t: Translator) -> str:
+        """"Hoje, 20:14", "22/12, 23:40" ou, de outro ano, "22/12/2025, 23:40"."""
+        when, clock, today = copy.when, f"{copy.when:%H:%M}", date.today()
+        if when.date() == today:
+            return t("today_at", time=clock)
+        key = "date_short" if when.year == today.year else "date_full"
+        return f"{t(key, d=when.day, m=when.month, y=when.year)}, {clock}"
+
+    def _backup_rows(self, t: Translator) -> list:
+        copies = self.backups.copies()
+        note = self._backup_note
+        last = t("set_backup_last", when=self._in_sentence(self._copy_label(copies[0], t))) if copies else t("set_backup_none")
+        rows = [self._buttons_row(last, note.get("make") or t("set_backup_hint"),
+                                  [(t("set_backup_now"), lambda: self._copy_now(t))])]
+
+        folder = str(self.config["backup_folder"] or "").strip()
+        if folder:
+            problem = {"missing": Bad(t("set_backup_missing")), "write": Bad(t("set_backup_write"))}.get(self.backups.problem)
+            rows.append(self._buttons_row(t("set_backup_folder"), note.get("folder") or problem
+                                          or t("set_backup_folder_on", path=self._short_path(folder)),
+                                          [(t("set_backup_change"), lambda: self._pick_folder(t)),
+                                           (t("set_backup_remove"), self._drop_folder)]))
+        else:
+            rows.append(self._buttons_row(t("set_backup_folder"), note.get("folder") or t("set_backup_folder_hint"),
+                                          [(t("set_backup_pick"), lambda: self._pick_folder(t))]))
+        if self._restoring:
+            rows.append(self._buttons_row(t("set_restore_ask", when=self._in_sentence(self._copy_label(self._restoring, t))),
+                                          t("set_restore_ask_hint"),
+                                          [(t("set_restore_cancel"), self._cancel_restore),
+                                           (t("set_restore_do"), lambda: self._restore_now(t))]))
+        elif copies:
+            rows.append(self._restore_row(t, copies, note.get("restore") or t("set_restore_hint")))
+        return rows
+
+    @staticmethod
+    def _in_sentence(label: str) -> str:
+        return label[:1].lower() + label[1:]       # "Última cópia: hoje, 20:14"
+
+    @staticmethod
+    def _short_path(folder: str) -> str:
+        """Só o começo e o fim de um caminho comprido, que não quebraria em linhas por não ter espaços."""
+        parts = Path(folder).parts
+        text = folder if len(parts) <= 3 else str(Path(parts[0], "…", *parts[-2:]))
+        return text if len(text) <= 44 else "…" + text[-43:]
+
+    def _restore_row(self, t, copies: list[Copy], hint):
+        """A lista de datas, de 10 em 10: todas de uma vez passariam do pé da tela."""
+        label = t("set_restore_pick")
+
+        def draw(p, x, y, regions, _fields, width):
+            K.select_box(p, x, y, width, label, focused=self.focused == "restore")
+
+            def open_page(page: int):
+                start = page * COPIES_PER_PAGE
+                options = [(c, self._copy_label(c, t)) for c in copies[start:start + COPIES_PER_PAGE]]
+                if start + COPIES_PER_PAGE < len(copies):
+                    options.append((page + 1, t("set_restore_older")))
+
+                def pick(value):
+                    if isinstance(value, int):
+                        open_page(value)
+                        return
+                    self.focused, self._restoring = None, value
+                    self.on_change()
+                if self.host:
+                    self.focused = "restore"
+                    self.on_change()
+                    self.host.open_menu(x, y + 34 + 4, width, options, None, pick, above=y - 4)
+            regions.append(K.Region(x, y, x + width, y + 34, lambda: open_page(0), "restore"))
+        return t("set_restore"), hint, ("select", [label, t("date_full", d=28, m=12, y=2028) + ", 28:58"]), 34, draw
+
+    def _copy_now(self, t: Translator) -> None:
+        self.stats.save()
+        try:
+            made = self.backups.make(force=True)
+            self._backup_note["make"] = t("set_backup_done") if made else Bad(t("set_backup_nothing"))
+        except OSError as exc:
+            log.warning("Cópia de segurança não feita: %s", exc)
+            self._backup_note["make"] = Bad(t("set_backup_error"))
+        self._sync_and_redraw()
+
+    def _pick_folder(self, t: Translator) -> None:
+        chosen = self.pick_folder(self.host, t("set_backup_pick_title"))
+        if not chosen:
+            return
+        folder = Path(chosen).resolve()
+        if folder.is_relative_to(self.backups.data_dir.resolve().parent):   # perder a pasta do programa levaria as duas
+            self._backup_note["folder"] = Bad(t("set_backup_inside"))
+            self.on_change()
+            return
+        self._backup_note.pop("folder", None)
+        self._set("backup_folder", str(folder))
+        self._sync_and_redraw()
+
+    def _drop_folder(self) -> None:
+        """Só para de copiar para lá: o que já está na pasta fica, é da pessoa."""
+        self._backup_note.pop("folder", None)
+        self._set("backup_folder", "")
+        self._sync_and_redraw()
+
+    def _sync_and_redraw(self) -> None:
+        self.backups.sync_in_background()
+        self.on_change()
+        if self.host:                       # a thread das cópias não pode mexer na janela: ela olha de novo depois
+            self.host.later(1500, self.on_change, key="copias")
+
+    def _cancel_restore(self) -> None:
+        self._restoring = None
+        self.on_change()
+
+    def _restore_now(self, t: Translator) -> None:
+        copy, self._restoring = self._restoring, None
+        try:
+            self.restore(copy.name)
+            self._backup_note["restore"] = t("set_restore_done", when=self._in_sentence(self._copy_label(copy, t)))
+        except (BackupError, OSError) as exc:
+            log.warning("Cópia %s não restaurada: %s", copy.name, exc)
+            self._backup_note["restore"] = Bad(t("set_restore_error"))
+        self._sync_and_redraw()
 
     def _control_width(self, m: K.Painter, row) -> float:
         width = row[2]
@@ -357,7 +509,7 @@ class SettingsPage:
                     p.text(x, ty, line, LABEL)
                     ty += LABEL.size * LABEL.line
                 if hint:
-                    p.paragraph(x, ty + 3, hint, HINT, text_w)
+                    p.paragraph(x, ty + 3, hint, HINT_BAD if isinstance(hint, Bad) else HINT, text_w)
                 cx, cy = x + w - cw, top + (h - ch) / 2
                 if isinstance(row[2], tuple):
                     control(p, cx, cy, regions, fields, cw)

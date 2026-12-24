@@ -516,6 +516,7 @@ class AchievementTracker:
         self.every = every
         self.first_run_count = 0       # na primeira vez, quantas marcas o histórico já tinha
         self._lock = threading.Lock()
+        self.file_lock = threading.RLock()   # uma conta, gravação ou restauração por vez
         self._unlocked: dict[str, dict] = {}     # marca -> {"got": "AAAA-MM-DD", "at": horário}
         self._unseen: list[str] = []
         self._card: dict | None = None
@@ -528,13 +529,7 @@ class AchievementTracker:
     def _load(self) -> None:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-            unlocked = data.get("unlocked", {})
-            self._unlocked = {m: v for m, v in unlocked.items()
-                              if isinstance(v, dict) and isinstance(v.get("got"), str) and parse_mark(m)[0] in BY_KEY}
-            self._unseen = [m for m in data.get("unseen", []) if m in self._unlocked]
-            card = data.get("card")
-            self._card = card if isinstance(card, dict) and card.get("mark") in self._unlocked else None
-            self._fresh = False
+            self._adopt(data)
         except FileNotFoundError:
             self._fresh = True
         except (OSError, ValueError, AttributeError, TypeError) as exc:
@@ -547,17 +542,36 @@ class AchievementTracker:
                 pass
             self._unlocked, self._unseen, self._card, self._fresh = {}, [], None, True
 
+    def _adopt(self, data: dict) -> None:
+        """Assume o conteúdo de um `conquistas.json`, só com as marcas que existem no catálogo."""
+        unlocked = {m: v for m, v in data.get("unlocked", {}).items()
+                    if isinstance(v, dict) and isinstance(v.get("got"), str) and parse_mark(m)[0] in BY_KEY}
+        unseen = [m for m in data.get("unseen", []) if m in unlocked]
+        card = data.get("card")
+        self._unlocked, self._unseen = unlocked, unseen
+        self._card = card if isinstance(card, dict) and card.get("mark") in unlocked else None
+        self._fresh = False
+
+    def replace(self, data: dict) -> None:
+        """Troca o registro pelo de uma cópia de segurança; a próxima conta do loop parte dele."""
+        with self.file_lock:
+            with self._lock:
+                self._adopt(data)
+                self._results, self._last_check = [], None
+            self._save()
+
     def _save(self) -> None:
-        with self._lock:
-            payload = {"version": 1, "unlocked": dict(self._unlocked), "unseen": list(self._unseen),
-                       "card": dict(self._card) if self._card else None}
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-            os.replace(tmp, self.path)
-        except OSError as exc:
-            log.warning("Não consegui gravar as conquistas: %s", exc)
+        with self.file_lock:
+            with self._lock:
+                payload = {"version": 1, "unlocked": dict(self._unlocked), "unseen": list(self._unseen),
+                           "card": dict(self._card) if self._card else None}
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = self.path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+                os.replace(tmp, self.path)
+            except OSError as exc:
+                log.warning("Não consegui gravar as conquistas: %s", exc)
 
     def _permanent(self) -> dict[str, date]:
         out = {}
@@ -581,6 +595,10 @@ class AchievementTracker:
     def check(self, today: date | None = None) -> list[Unlock]:
         """Refaz a conta e devolve as marcas novas, na ordem do catálogo. Na primeira vez (sem arquivo),
         o que o histórico já tinha entra como visto, sem aviso, e `first_run_count` diz quantas eram."""
+        with self.file_lock:       # restaurar no meio da conta misturaria as marcas de dois históricos
+            return self._check(today)
+
+    def _check(self, today: date | None) -> list[Unlock]:
         facts = self._facts(today)
         now = self.now()
         with self._lock:

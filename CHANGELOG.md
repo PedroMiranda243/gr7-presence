@@ -10,6 +10,13 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 ## [Não lançado]
 
 ### Mudanças
+- **Cópia de segurança das suas estatísticas.** O programa guarda sozinho uma cópia por dia em que algo
+  mudou, com as estatísticas, as conquistas e os ajustes. Ficam as 14 últimas e uma por mês. Em **Ajustes ›
+  Cópia de segurança** você também pode:
+  - **Copiar agora.**
+  - **Escolher uma segunda pasta,** no OneDrive ou em outro disco. Recomendado: é ela que salva o seu
+    histórico se a pasta do programa se perder.
+  - **Restaurar** uma cópia pela data. O que está valendo vira uma cópia antes, então dá para desfazer.
 - **Quem toca de madrugada não perde mais a sequência.** O dia agora vira às 4 h, e não à meia-noite: tocar
   das 23 h às 2 h conta como uma noite só, na meta, nos dias seguidos, nos gráficos e nas conquistas de
   dias. As conquistas de data e hora, como Coruja e Sexta-feira 13, continuam seguindo o relógio.

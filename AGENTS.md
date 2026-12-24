@@ -74,6 +74,7 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `discord_ipc.py` | Pipe local do Discord (handshake, `SET_ACTIVITY`) | Montar texto |
 | `assets.py` | Plano B quando o Discord não reconhece as imagens | — |
 | `stats.py` | Sessões de prática e os números das estatísticas (barras, sequência) | Desenhar |
+| `backup.py` | As cópias de segurança: uma por dia em `dados\copias\`, a segunda pasta, a limpeza das antigas e a leitura conferida de uma cópia | Trocar os dados do programa (`PresenceApp.restore`) |
 | `achievements.py` | O catálogo das conquistas, a conta a partir das sessões, os pontos e o registro em `dados\conquistas.json` | Desenhar, avisar ou falar com o Discord |
 | `achievement_view.py` | O que se mostra de uma conquista: nome com nível, números, cor da medalha, as frases do aviso, do cartão do Discord e do destaque do Painel | Desenhar, mandar o aviso ou falar com o Discord |
 | `main_window.py` | A janela principal: barra lateral, rolagem, cliques, barra de título escura | Desenhar o conteúdo das páginas |
@@ -248,6 +249,11 @@ da manhã, "hoje" ainda é ontem. Para meta, sequência, gráfico e conquistas d
 `Stats.seconds_on()` e `day_totals(sessões, hora)`; com `date.today()`, a meta zera à meia-noite no meio da
 sessão. O campo `days` gravado na sessão é do relógio, então não o some direto. Só o que fala de data e
 hora de verdade usa o relógio: Coruja, Natal, sexta-feira 13 e o "hoje, 20:15" das sessões recentes.
+
+**"Acesso negado" ao gravar um arquivo de `dados\`.** No Windows, o `os.replace` falha se outra thread estiver
+com o arquivo aberto, mesmo só lendo. A janela copia e restaura enquanto o loop salva a cada minuto: quem lê
+ou troca o `stats.json` ou o `conquistas.json` fora do loop segura o `file_lock` do `Stats` e do
+`AchievementTracker`. A mesma trava impede o loop de gravar o histórico antigo por cima do restaurado.
 
 **Conquista nova que sai sem aviso.** A janela pode abrir antes de o loop fazer a primeira conta das
 conquistas. Se a página chamasse `check()`, as marcas novas ficariam registradas pela janela, e o loop

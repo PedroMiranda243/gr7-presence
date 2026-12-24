@@ -13,6 +13,7 @@ from typing import Callable
 
 from . import achievement_view
 from .achievements import AchievementTracker, Unlock
+from .backup import ACHIEVEMENTS, CONFIG, STATS, Backups
 from .config import ACHIEVEMENTS_PATH, DATA_DIR, Config, turn_hour
 from .assets import AssetResolver
 from .detector import Detector, Target, file_version
@@ -46,6 +47,8 @@ class PresenceApp:
         # Ao lado do stats.json (em dados\ no programa; na pasta temporária nos testes).
         self.achievements = AchievementTracker(achievements_path or stats.path.with_name(ACHIEVEMENTS_PATH.name),
                                                stats, self._goal_minutes)
+        self.backups = Backups(stats.path.parent, lambda: str(config["backup_folder"] or ""),
+                               locks=(stats.file_lock, self.achievements.file_lock))
         self.reader = reader or PresetReader()
         self.library = library or PresetLibrary()
         self.live = LivePresetReader(self.library)
@@ -131,6 +134,7 @@ class PresenceApp:
                 self.ipc = None
                 self.assets = AssetResolver(self.config["client_id"])
         self._check_updates()
+        self._check_backup()
 
         target = self.detector.find()
         if not _same_target(target, self._target):
@@ -183,6 +187,27 @@ class PresenceApp:
     def _check_updates(self) -> None:
         if self.config["check_updates"] and self.updates.due():
             self.updates.check_in_background(self._update_found)
+
+    def _check_backup(self) -> None:
+        try:
+            self.backups.run_if_due()
+        except Exception:   # disco cheio ou pasta sem permissão: sem cópia hoje, e o programa segue
+            log.exception("Falha na cópia de segurança")
+
+    def restore(self, name: str) -> None:
+        """Volta as estatísticas, as conquistas e os ajustes para os de uma cópia (a janela chama). O que está
+        valendo vira uma cópia antes, então dá para desfazer. BackupError ou OSError se não der, e então as
+        estatísticas ficam como estavam."""
+        data = self.backups.read(name)           # confere tudo antes de mexer em qualquer coisa
+        self.stats.save()                        # com o que foi tocado até agora
+        self.backups.make(force=True)
+        if CONFIG in data:                       # a segunda pasta é de agora: a da cópia pode nem existir mais
+            self.config.replace(data[CONFIG], keep=("backup_folder", "welcome_done"))
+        self.stats.replace(data[STATS]["sessions"])
+        if ACHIEVEMENTS in data:                 # depois do histórico: a conta das conquistas parte dele
+            self.achievements.replace(data[ACHIEVEMENTS])
+        log.info("Dados restaurados da cópia %s", name)
+        self.backups.sync_in_background()
 
     def _goal_minutes(self) -> int:
         try:

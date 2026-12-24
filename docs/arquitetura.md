@@ -68,6 +68,7 @@ A cada 5 segundos, o `app.tick()`:
 | pystray | Ícone e menu da bandeja (`run_detached`) | Tem o próprio laço de mensagens do Windows |
 | `presence` | O loop do `app` | Captura, OCR e Discord não podem travar a interface |
 | `updates` | Uma consulta ao GitHub, e termina | Rede lenta não pode atrasar o loop |
+| `copias` | Leva as cópias de segurança para a segunda pasta, e termina | Um disco de rede ou o OneDrive podem demorar |
 | `download` | Baixa e confere o zip depois do "Atualizar agora" | A janela continua respondendo durante o download |
 
 ## Atualização com um clique
@@ -128,6 +129,7 @@ Tudo em `dados\`, dentro da pasta do programa (ver a decisão D3):
 | `config.json` | Opções (README › Configuração); recarregado ao salvar |
 | `stats.json` | Sessões de prática, com o tempo por dia do relógio (o dia de prática é calculado ao ler, em `practice_days`); um arquivo ilegível é guardado como `stats.corrompido-<horário>.json` |
 | `live_state.json` | Último preset lido na tela, para sobreviver a um reinício com o Guitar Rig minimizado |
+| `copias\` | As cópias de segurança (`gr7-copia-<data>-<hora>.zip`, com `stats.json`, `conquistas.json` e `config.json`): as 14 últimas e uma por mês, por 12 meses |
 | `conquistas.json` | As marcas de conquista já destravadas (com o dia em que saíram), as ainda não vistas e o cartão de 24 h do Discord; um arquivo ilegível vira `conquistas.corrompido-<horário>.json` e o registro recomeça em silêncio |
 | `gr7_presence.log` | Log rotativo (512 KB, 3 arquivos) |
 | `atualizacao.log` | Passo a passo de cada atualização, com a saída do instalador |
