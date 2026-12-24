@@ -21,6 +21,7 @@ from typing import Callable
 from . import ui_kit as K
 from .achievement_view import best_per_key, mark_title, medal_colors, what
 from .achievements import BY_KEY, musician_level, total_points, unlocks
+from .config import whole
 from .i18n import Translator, format_time
 
 PAD_X, PAD_TOP, PAD_BOTTOM, GAP = 24, 20, 20, 14
@@ -44,6 +45,9 @@ CONN_HINT = K.Style(13, 400, K.MUTED, line=1.4)   # quebra onde o 12,5 do exempl
 ROTATION = K.Style(12, 400, K.MUTED, line=1.3)
 EMPTY = K.Style(13, 400, K.MUTED, line=1.45)
 BUTTON = K.Style(13, 600, K.TEXT, line=1.3)
+WEEK = K.Style(13, 600, K.TEXT, line=1.3)
+WEEK_R = K.Style(13, 400, K.MUTED, line=1.3)
+WEEK_H = 16 + 17 + 8 + 6     # a segunda barra da meta: folga, linha de texto, folga e barra
 NEW_TITLE = K.Style(15, 700, K.TEXT, display=True, width=112, line=1.25)
 NEW_POINTS = K.Style(13, 600, K.AMBER, line=1.3)
 NEW_MEDAL = 52
@@ -155,7 +159,8 @@ class DashboardPage:
         news = self._achievement_panel(t)
         return news + [
             BottomPanel(t("dash_goal_title"),
-                        lambda m, w: 34 + 12 + 10 + 10 + K.paragraph_height(m, goal_note, NOTE, w),
+                        lambda m, w: 34 + 12 + 10 + 10 + K.paragraph_height(m, goal_note, NOTE, w)
+                        + (WEEK_H if self._weekly_goal() else 0),
                         lambda p, x, y, w: self._draw_goal(p, x, y, w, t, goal_note)),
             BottomPanel(t("conn_title"),
                         lambda m, w: self._conn_height(m, conns, w),
@@ -447,7 +452,25 @@ class DashboardPage:
         if frac > 0:
             fw = max(10, w * frac)
             p.rrect(x, y, fw, 10, 5, K.gradient(p.px(fw), p.px(10), K.AMBER, K.ORANGE, horizontal=True))
-        p.paragraph(x, y + 10 + 10, note, NOTE, w)
+        y += 10 + 10
+        y += p.paragraph(x, y, note, NOTE, w)
+        hours = self._weekly_goal()
+        if hours:
+            self._draw_week(p, x, y + 16, w, t, hours)
+
+    def _weekly_goal(self) -> int:
+        return whole(self.app.config, "weekly_goal_hours", 168)
+
+    def _draw_week(self, p: K.Painter, x: float, y: float, w: float, t: Translator, hours: int) -> None:
+        """A meta da semana: uma barra mais fina embaixo da do dia."""
+        played = self.app.stats.week_seconds(self.today())
+        p.text(x, y, t("dash_week"), WEEK)
+        p.text(x + w, y, t("dash_week_of", t=format_time(played), goal=format_time(hours * 3600)), WEEK_R, anchor="r")
+        y += 17 + 8
+        p.rrect(x, y, w, 6, 3, K.TRACK)
+        if played > 0:
+            fw = max(6, w * min(1.0, played / (hours * 3600)))
+            p.rrect(x, y, fw, 6, 3, K.gradient(p.px(fw), p.px(6), K.AMBER, K.ORANGE, horizontal=True))
 
     # ---- conexões ----
     def _connections(self, t: Translator, state) -> list[tuple[str, str, str, str | None]]:

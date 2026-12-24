@@ -99,6 +99,14 @@ def best_per_key(unlocks: list[Unlock]) -> list[Unlock]:
     return sorted(best.values(), key=lambda u: (u.got, u.points), reverse=True)
 
 
+def joined_names(items: list[Unlock], t: Translator, limit: int = NOTE_NAMES) -> str:
+    """"Maratona (Ouro), Graves e mais 2": os nomes das `limit` primeiras e quantas sobraram."""
+    names = [mark_label(u, t) for u in items[:limit]]
+    if len(items) > limit:
+        names.append(t("ach_note_more", n=len(items) - limit))
+    return ", ".join(names[:-1]) + f" {t('list_and')} " + names[-1] if len(names) > 1 else names[0]
+
+
 def note(unlocks: list[Unlock], results: list[Result], t: Translator) -> tuple[str, str] | None:
     """(título, texto) do aviso da bandeja: um por conquista ou um só para várias de uma vez."""
     items = best_per_key(unlocks)
@@ -110,12 +118,7 @@ def note(unlocks: list[Unlock], results: list[Result], t: Translator) -> tuple[s
         u = items[0]
         return (t("ach_note_title", name=mark_label(u, t)),
                 t("ach_note_body", what=what(u.key, by_key, t), points=u.points, level=level))
-    names = [mark_label(u, t) for u in items[:NOTE_NAMES]]
-    rest = len(items) - len(names)
-    if rest:
-        names.append(t("ach_note_more", n=rest))
-    joined = ", ".join(names[:-1]) + f" {t('list_and')} " + names[-1]
-    return t("ach_note_many_title", n=len(items)), t("ach_note_many_body", names=joined)
+    return t("ach_note_many_title", n=len(items)), t("ach_note_many_body", names=joined_names(items, t))
 
 
 def first_note(count: int, results: list[Result], t: Translator) -> tuple[str, str]:

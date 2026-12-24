@@ -11,10 +11,10 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
-from . import achievement_view
+from . import achievement_view, reminders
 from .achievements import AchievementTracker, Unlock
 from .backup import ACHIEVEMENTS, CONFIG, STATS, Backups
-from .config import ACHIEVEMENTS_PATH, DATA_DIR, Config, turn_hour
+from .config import ACHIEVEMENTS_PATH, DATA_DIR, Config, turn_hour, whole
 from .assets import AssetResolver
 from .detector import Detector, Target, file_version
 from .discord_ipc import DiscordError, DiscordIPC
@@ -49,6 +49,7 @@ class PresenceApp:
                                                stats, self._goal_minutes)
         self.backups = Backups(stats.path.parent, lambda: str(config["backup_folder"] or ""),
                                locks=(stats.file_lock, self.achievements.file_lock))
+        self.reminders = reminders.Reminders(stats.path.with_name("avisos.json"))
         self.reader = reader or PresetReader()
         self.library = library or PresetLibrary()
         self.live = LivePresetReader(self.library)
@@ -150,6 +151,7 @@ class PresenceApp:
             self._last_signature = None
             self._live_name, self._cleared = self._recall_live(target) if target else (None, False)
             self._rack_empty = self._cleared
+        self._check_reminders(playing=target is not None)
 
         if not target:
             self.last_state = None
@@ -214,6 +216,28 @@ class PresenceApp:
             return max(0, int(self.config["daily_goal_minutes"] or 0))
         except (TypeError, ValueError):   # meta escrita errada no config.json: fica sem meta
             return 0
+
+    def _check_reminders(self, playing: bool) -> None:
+        """Os avisos dos Extras: resumo da semana, lembrete da meta e de descanso (`reminders.py`)."""
+        try:
+            quiet = self.paused or self.on_note is None
+            turn = self.stats.turn_hour()
+            week = self.reminders.week_due(bool(self.config["notify_week"]), turn, quiet)
+            notes = [reminders.week_note(self.stats, self.achievements.current(), week, self.t,
+                                         whole(self.config, "weekly_goal_hours", 168))] if week else []
+            hour = whole(self.config, "goal_reminder_hour", 23)
+            if hour:
+                today = self.stats.today()
+                missing = self._goal_minutes() * 60 - self.stats.seconds_on(today)
+                if self.reminders.goal_due(hour, missing, playing, turn, quiet):
+                    notes.append(reminders.goal_note(self.stats, today, missing, self.t))
+            elapsed = self.reminders.rest_due(whole(self.config, "rest_reminder_minutes", 24 * 60), playing, quiet)
+            if elapsed:
+                notes.append(reminders.rest_note(elapsed, self.t))
+            for title, body in filter(None, notes):
+                self.on_note(title, body)
+        except Exception:   # um aviso a menos não pode parar o loop
+            log.exception("Falha nos lembretes")
 
     def _check_achievements(self, force: bool = False) -> None:
         """Refaz a conta das conquistas a cada minuto e quando uma sessão termina, e avisa as novas. O

@@ -231,6 +231,11 @@ class Stats:
         """Segundos tocados num dia de prática, com a sessão de agora."""
         return self.day_totals().get(day, 0.0)
 
+    def week_seconds(self, day: date) -> float:
+        """Segundos tocados na semana de `day`, de domingo a sábado."""
+        first, days = week_start(day), self.day_totals()
+        return sum(days.get(first + timedelta(days=i), 0.0) for i in range(7))
+
     def summary(self, top: int = 5, recent: int = 8, today: date | None = None) -> Summary:
         today = today or self.today()
         with self._lock:

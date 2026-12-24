@@ -10,6 +10,12 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 ## [Não lançado]
 
 ### Mudanças
+- **Meta da semana.** Além da meta diária, dá para ter uma meta de horas por semana, em **Ajustes ›
+  Prática**. Ela aparece como uma segunda barra no Painel. Vem sem meta.
+- **Extras, uma seção nova nos Ajustes.** São avisos para quem quiser, todos **desligados**:
+  - **Resumo da semana:** no começo da semana, quanto você tocou na anterior, a comparação e as conquistas.
+  - **Lembrete da meta:** na hora que você escolher, quanto falta para a meta do dia.
+  - **Lembrete de descanso:** depois de um tempo seguido com o Guitar Rig aberto.
 - **Cópia de segurança das suas estatísticas.** O programa guarda sozinho uma cópia por dia em que algo
   mudou, com as estatísticas, as conquistas e os ajustes. Ficam as 14 últimas e uma por mês. Em **Ajustes ›
   Cópia de segurança** você também pode:

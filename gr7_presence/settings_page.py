@@ -22,7 +22,7 @@ from . import ui_kit as K
 from .achievement_view import card_bits
 from .backup import BackupError, Copy
 from .app import MIN_ROTATE_SECONDS
-from .config import DATA_DIR, turn_hour
+from .config import DATA_DIR, turn_hour, whole
 from .detector import Target
 from .gr7_state import PresetInfo
 from .i18n import Translator, format_time
@@ -37,6 +37,9 @@ SLIDER_W = 150
 MIN_ROTATE = int(MIN_ROTATE_SECONDS)   # limite do Discord (AGENTS.md, regra 7)
 COPIES_PER_PAGE = 10
 GOALS = [0, 15, 20, 30, 45, 60, 90, 120]
+WEEK_GOALS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20]
+REMINDER_HOURS = [0, 12, 14, 16, 17, 18, 19, 20, 21, 22, 23]
+REST_MINUTES = [0, 30, 45, 60, 90, 120]
 TURN_HOURS = [0, 3, 4, 5, 6]   # quem escreveu 1 ou 2 no config.json vê a hora dele na lista também
 
 TITLE = K.Style(30, 800, K.TEXT, display=True, width=125, line=1.0)
@@ -258,11 +261,23 @@ class SettingsPage:
         turns = [(h, t("turn_at", n=h) if h else t("turn_midnight")) for h in sorted(set(TURN_HOURS + [turn]))]
         rows_practice = [
             self._select_row("daily_goal_minutes", t("set_goal"), t("set_goal_hint"), goals, current=goal),
+            self._number_row(t, "weekly_goal_hours", "set_week_goal", WEEK_GOALS, 168, "goal_none",
+                             lambda n: format_time(n * 3600)),
             self._select_row("day_turn_hour", t("set_turn"), t("set_turn_hint"), turns, current=turn),
             self._switch_row(t, "notify_goal", t("set_goal_note"), t("set_goal_note_hint")),
             self._switch_row(t, "notify_achievements", t("set_ach_note"), t("set_ach_note_hint")),
             self._switch_row(t, "show_achievement_card", t("set_ach_card"), t("set_ach_card_hint")),
             self._switch_row(t, "show_level", t("set_level"), t("set_level_hint")),
+        ]
+        needs = t("set_goal_reminder_needs")
+        if self.config["goal_reminder_hour"]:      # ligado e sem efeito: aí é um erro, em Brasa
+            needs = Bad(needs)
+        rows_extras = [
+            self._switch_row(t, "notify_week", t("set_week_note"), t("set_week_note_hint")),
+            self._number_row(t, "goal_reminder_hour", "set_goal_reminder", REMINDER_HOURS, 23, "set_off",
+                             lambda n: t("hour_label", n=n), hint=None if goal else needs),
+            self._number_row(t, "rest_reminder_minutes", "set_rest", REST_MINUTES, 24 * 60, "set_off",
+                             lambda n: format_time(n * 60)),
         ]
         rows_program = [
             self._language_row(t),
@@ -275,7 +290,7 @@ class SettingsPage:
         out = []
         rows_backup = [(t("set_section_backup"), self._backup_rows(t))] if self.backups is not None else []
         for title, rows in ((t("set_section_show"), rows_show), (t("set_section_look"), rows_look),
-                            (t("set_section_practice"), rows_practice), *rows_backup,
+                            (t("set_section_practice"), rows_practice), (t("set_section_extras"), rows_extras), *rows_backup,
                             (t("set_section_program"), rows_program)):
             heights = [self._row_height(m, w, row) for row in rows]
             out.append((title, 2 + 36 + 18 + 12 + sum(heights) - 9, self._rows_drawer(rows, heights)))
@@ -316,6 +331,12 @@ class SettingsPage:
                     self.host.open_menu(x, y + 34 + 4, width, options, value, pick, above=y - 4)
             regions.append(K.Region(x, y, x + width, y + 34, open_menu, key))
         return label, hint, ("select", [lbl for _v, lbl in options]), 34, draw
+
+    def _number_row(self, t, key: str, name: str, values: list[int], top: int, zero: str, label, hint=None):
+        """Uma escolha de número em que o 0 desliga. O valor escrito à mão no config.json entra na lista."""
+        value = whole(self.config, key, top)
+        options = [(n, label(n) if n else t(zero)) for n in sorted({*values, value})]
+        return self._select_row(key, t(name), hint or t(f"{name}_hint"), options, current=value)
 
     def _slider_row(self, t):
         def draw(p, x, y, regions, _fields):
