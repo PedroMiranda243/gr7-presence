@@ -22,9 +22,11 @@ Configurações > Privacidade de atividade > "Compartilhar sua atividade detecta
 precisa estar ligada.
 
 NO DIA A DIA
-- Botão direito no ícone da bandeja: pausar, estatísticas, configurações, iniciar com o Windows, sair.
-  A versão instalada aparece na janela do programa, em Ajustes > Programa.
-- Duplo clique no ícone: suas estatísticas de prática (ficam só no seu PC, na pasta "dados").
+- Clique no ícone da bandeja: abre a janela, com o Painel, as Estatísticas, as Conquistas e os Ajustes.
+  Não achou o ícone? Abra o GR7 Presence pelo Menu Iniciar de novo: a janela aparece.
+- Botão direito no ícone: abrir, pausar e sair.
+- Iniciar com o Windows e a versão instalada: na janela, em Ajustes.
+- Suas estatísticas ficam só no seu PC, na pasta "dados".
 - Com o Guitar Rig minimizado, o perfil fica no último preset lido até você restaurar a janela.
 
 PARA ATUALIZAR

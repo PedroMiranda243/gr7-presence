@@ -73,6 +73,8 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `presence.py` | Monta os cartões e o payload, com os limites do Discord | Rede, estado |
 | `discord_ipc.py` | Pipe local do Discord (handshake, `SET_ACTIVITY`) | Montar texto |
 | `assets.py` | Plano B quando o Discord não reconhece as imagens | — |
+| `files.py` | Ler e gravar os arquivos de `dados\`: tenta de novo se estiver preso, troca de uma vez, guarda ao lado o que está estragado | Decidir o que fazer quando não dá para ler |
+| `single_instance.py` | Uma cópia por vez; a segunda pede para a primeira mostrar a janela | — |
 | `stats.py` | Sessões de prática e os números das estatísticas (barras, sequência) | Desenhar |
 | `backup.py` | As cópias de segurança: uma por dia em `dados\copias\`, a segunda pasta, a limpeza das antigas e a leitura conferida de uma cópia | Trocar os dados do programa (`PresenceApp.restore`) |
 | `reminders.py` | Os avisos dos Extras: quando avisar (resumo da semana, lembrete da meta e de descanso), os textos e o que já foi avisado, em `dados\avisos.json` | Mandar o aviso (`app.on_note`) |
@@ -239,8 +241,8 @@ regras só para a tela. Um botão com link inválido, por exemplo, some da prév
 `build_activity` o descarta.
 
 **Opção mudada na janela e o loop não percebe.** O loop só reaplica idioma, DAWs e o reenvio do cartão
-quando o `config.json` muda no disco. A janela grava com `Config.update`, que força essa recarga; o
-`Config.set` não força.
+quando o `config.json` muda no disco ou quando a janela avisa. A janela grava com `Config.update`, que avisa; o
+`Config.set` não avisa.
 
 **A lista de opções não fecha com o clique fora.** A lista (Jogando/Ouvindo, Pausar) é uma janela à
 parte com `grab_set`, e o Tk manda para ela todo clique na janela do programa. O clique fora chega à
@@ -259,6 +261,23 @@ com o arquivo aberto, mesmo só lendo. A janela copia e restaura enquanto o loop
 ou troca o `stats.json` ou o `conquistas.json` fora do loop segura o `file_lock` do `Stats` e do
 `AchievementTracker`. A mesma trava impede o loop de gravar o histórico antigo por cima do restaurado.
 
+**O histórico recomeçou do zero, sem arquivo estragado nenhum.** Até a 1.6.0, qualquer erro ao abrir o
+`stats.json` era tratado como arquivo corrompido, inclusive um "Acesso negado" de um instante (antivírus,
+OneDrive, Bloco de Notas). "Não consegui ler" não é "não existe": leia e grave pelo `files.py`, que tenta de novo,
+e, se mesmo assim falhar, não grave por cima (`_unread` no `Stats` e no `AchievementTracker`). O mesmo vale para o
+conteúdo: um campo com o tipo errado dá erro em toda volta do loop, então `clean_session` e o `_fit` do
+`config.py` conferem os tipos na entrada.
+
+**Pausei e o cartão continuou no perfil.** O `_last_activity` do `app.py` não diz se há um cartão no perfil: ele
+também é zerado para mandar o cartão de novo (pausa, opção mudada). Quem sabe é o `_on_profile`.
+
+**Os testes mexiam no Discord de quem os rodava.** O `PresenceApp` dos testes se ligava no Discord aberto no
+computador. O `tests/__init__.py` troca o `DiscordIPC` por um que nunca acha o Discord; o teste que precisa de um
+põe o seu falso em `app.ipc`.
+
+**O programa abre com o Windows e não aparece ícone.** Logo depois do login, a barra de tarefas pode ainda não
+aceitar ícones, e o `pystray` desiste na primeira recusa. O `_put_icon` da bandeja insiste por 2 minutos.
+
 **Conquista nova que sai sem aviso.** A janela pode abrir antes de o loop fazer a primeira conta das
 conquistas. Se a página chamasse `check()`, as marcas novas ficariam registradas pela janela, e o loop
 não as veria como novas: nada de aviso nem de cartão. As telas leem o `AchievementTracker.current()`,
@@ -272,6 +291,9 @@ Segoe UI comum. A Archivo é variável, e o Pillow recebe os eixos na ordem [pes
 janela de quem atualizou usava a Segoe UI. O `tests/test_empacotar.py` confere que todo arquivo
 versionado em `assets/` vai para o zip; arquivo novo fora de `assets/` que o programa lê também precisa
 entrar na lista.
+
+**Pasta com `[colchetes]` no nome e o instalador falha.** O PowerShell lê `[ ]` como filtro. Use `-LiteralPath`; no
+`-WorkingDirectory` do `Start-Process`, que não tem essa opção, passe `[WildcardPattern]::Escape($Root)`.
 
 **`.ps1` sem BOM estraga os acentos.** O PowerShell 5.1 lê UTF-8 sem BOM como ANSI. O `.editorconfig`
 fixa `utf-8-bom` para `.ps1`.

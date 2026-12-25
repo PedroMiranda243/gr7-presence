@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
-import os
+import math
 import threading
 import time
 from collections import Counter
@@ -12,6 +12,8 @@ from datetime import date, datetime, timedelta
 from datetime import time as clock_time
 from pathlib import Path
 from typing import Callable
+
+from . import files
 
 log = logging.getLogger(__name__)
 
@@ -35,6 +37,45 @@ class Summary:
 
 def _day(ts: float) -> str:
     return datetime.fromtimestamp(ts).date().isoformat()
+
+
+# ---- o que vem do disco -------------------------------------------------------------------------------
+TIMES = ("presets", "amps", "own", "genres", "sources")     # nome -> segundos
+FIRST_START, LAST_START = 2 * 86400, 4_102_444_800          # de 1970 a 2100: fora disso o Windows recusa a data
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def clean_session(raw) -> dict | None:
+    """A sessão como o programa grava, sem o que veio com o tipo errado; None se não dá para aproveitar (sem
+    começo ou sem duração). Um número só que virou texto fazia toda conta, de 5 em 5 segundos, dar erro."""
+    if not isinstance(raw, dict) or not _is_number(raw.get("start")) or not _is_number(raw.get("seconds")):
+        return None
+    if not FIRST_START <= raw["start"] <= LAST_START or raw["seconds"] < 0:
+        return None
+    out = dict(raw)
+    for key in ("days", *TIMES):
+        if key in out:
+            values = out[key] if isinstance(out[key], dict) else {}
+            out[key] = {k: v for k, v in values.items() if _is_number(v) and (key != "days" or _is_day(k))}
+    for key in ("end", "backing"):
+        if key in out and not _is_number(out[key]):
+            del out[key]
+    if "end" in out and not FIRST_START <= out["end"] <= LAST_START:
+        del out["end"]
+    for key in ("mode", "host", "last_preset", "last_amp"):
+        if key in out and not isinstance(out[key], str):
+            out[key] = None
+    return out
+
+
+def _is_day(text: str) -> bool:
+    try:
+        return date.fromisoformat(text).year >= 1971
+    except ValueError:
+        return False
 
 
 # ---- o dia de prática --------------------------------------------------------------------------------
@@ -105,6 +146,8 @@ class Stats:
         # salva a cada minuto, e um dos dois gravaria o histórico velho por cima do novo.
         self.file_lock = threading.RLock()
         self._last_save = 0.0
+        self._unsaved = False       # a última gravação falhou
+        self._unread = False        # o arquivo existe, mas ainda não deu para ler
         self._tick_at = time.time()
         # A hora em que o dia de prática vira. O `app` liga na opção `day_turn_hour`; sozinha, meia-noite.
         self.turn_hour: Callable[[], int] = lambda: 0
@@ -113,31 +156,54 @@ class Stats:
     # ---- persistência --------------------------------------------------------------------
     def _load(self) -> None:
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            self.sessions = [s for s in data.get("sessions", []) if isinstance(s, dict)]
+            self.sessions = self._read()
+        except OSError as exc:
+            log.error("Não consegui ler o stats.json (%s); leio de novo antes de gravar", exc)
+            self._unread = True
+
+    def _read(self) -> list[dict]:
+        """As sessões do disco. Arquivo estragado sai do caminho, com outro nome, e o histórico recomeça.
+        OSError se ele existe e não deu para ler: aí ninguém pode gravar por cima."""
+        try:
+            data = json.loads(files.read_text(self.path))
+            if not isinstance(data, dict) or not isinstance(data.get("sessions", []), list):
+                raise ValueError("sem a lista de sessões")
         except FileNotFoundError:
-            self.sessions = []
-        except (OSError, ValueError) as exc:
-            backup = self.path.with_suffix(f".corrompido-{int(time.time())}.json")
-            log.error("stats.json ilegível (%s); guardando cópia em %s", exc, backup)
-            try:
-                os.replace(self.path, backup)
-            except OSError:
-                pass
-            self.sessions = []
+            return []
+        except ValueError as exc:
+            log.error("stats.json ilegível (%s); guardado como %s", exc, files.move_aside(self.path))
+            return []
+        raw = data.get("sessions", [])
+        sessions = [s for s in map(clean_session, raw) if s is not None]
+        if sessions != raw:
+            log.warning("stats.json com dados estranhos: %d de %d sessões aproveitadas; o original ficou em %s",
+                        len(sessions), len(raw), files.copy_aside(self.path))
+        return sessions
 
     def save(self) -> None:
         with self.file_lock:
+            if self._unread:                 # OSError se continuar preso
+                found = self._read()
+                with self._lock:
+                    self.sessions = found + self.sessions
+                self._unread = False
             with self._lock:
                 sessions = list(self.sessions)
                 if self.current and self.current["seconds"] >= MIN_SESSION_SECONDS:
                     sessions.append(dict(self.current))
                 payload = {"version": 1, "sessions": sessions}
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-            os.replace(tmp, self.path)
+            files.write_text(self.path, json.dumps(payload, ensure_ascii=False, indent=1))
             self._last_save = time.time()
+            self._unsaved = False
+
+    def _autosave(self) -> None:
+        """A gravação do loop: disco cheio ou arquivo preso não pode parar o Discord junto."""
+        try:
+            self.save()
+        except OSError as exc:
+            log.warning("Não consegui gravar as estatísticas (%s); tento de novo em 1 minuto", exc)
+            self._last_save = time.time()
+            self._unsaved = True
 
     def replace(self, sessions: list[dict]) -> None:
         """Troca o histórico pelo de uma cópia de segurança e grava. A sessão que está acontecendo continua;
@@ -147,7 +213,7 @@ class Stats:
             with self._lock:
                 before = self.sessions
                 start = self.current.get("start") if self.current else None
-                self.sessions = [s for s in sessions if start is None or s.get("start") != start]
+                self.sessions = [s for s in map(clean_session, sessions) if s and (start is None or s["start"] != start)]
             try:
                 self.save()
             except OSError:
@@ -156,16 +222,22 @@ class Stats:
                 raise
 
     def save_if_due(self, every: float = 60.0) -> None:
-        if self.current and time.time() - self._last_save >= every:
-            self.save()
+        if (self.current or self._unsaved or self._unread) and time.time() - self._last_save >= every:
+            self._autosave()
 
     # ---- sessão --------------------------------------------------------------------------
     def start(self, started_at: float, mode: str, host: str | None = None) -> None:
+        """Começa a contar. Se este programa fechou com o Guitar Rig aberto (uma atualização, por exemplo), o
+        pedaço já gravado da mesma abertura continua: senão, uma sessão só viraria duas."""
         with self._lock:
+            last = self.sessions[-1] if self.sessions else None
+            same = last is not None and last.get("mode") == mode and abs(last.get("start", 0) - started_at) < 2
             self.current = {
-                "start": started_at, "end": started_at, "seconds": 0.0, "mode": mode, "host": host,
-                "days": {}, "presets": {}, "amps": {}, "last_preset": None, "last_amp": None,
+                "end": started_at, "seconds": 0.0, "mode": mode, "host": host, "last_preset": None, "last_amp": None,
+                **(self.sessions.pop() if same else {}), "start": started_at,
             }
+            for key in ("days", "presets", "amps"):
+                self.current[key] = dict(self.current.get(key) or {})
         self._tick_at = time.time()
         log.info("Sessão iniciada (%s%s)", mode, f" em {host}" if host else "")
 
@@ -211,7 +283,7 @@ class Stats:
                 log.info("Sessão encerrada: %.0f s", cur["seconds"])
             elif cur:
                 log.info("Sessão curta (%.0f s) descartada", cur["seconds"])
-        self.save()
+        self._autosave()
 
     # ---- números -------------------------------------------------------------------------
     def snapshot(self) -> list[dict]:

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import threading
 import time
 from dataclasses import replace
@@ -11,7 +10,7 @@ from datetime import date
 from pathlib import Path
 from typing import Callable
 
-from . import achievement_view, reminders
+from . import achievement_view, files, reminders
 from .achievements import AchievementTracker, Unlock
 from .backup import ACHIEVEMENTS, CONFIG, STATS, Backups
 from .config import ACHIEVEMENTS_PATH, DATA_DIR, Config, turn_hour, whole
@@ -79,8 +78,10 @@ class PresenceApp:
         self._target: Target | None = None
         self._card_index = 0
         self._last_sent = 0.0
-        self._last_activity: dict | None = None
+        self._last_activity: dict | None = None     # None: mandar o cartão de novo na próxima volta
+        self._on_profile = False                    # há um cartão nosso no perfil, para tirar
         self._last_connect_try = 0.0
+        self._no_discord_logged = False
         self._last_signature: tuple | None = None
         self._versions: dict[str, str | None] = {}
         self._live_name: str | None = None
@@ -115,7 +116,6 @@ class PresenceApp:
         """Pausa (até a pessoa voltar, ou por `seconds`) ou retoma a presença."""
         self.paused = paused
         self.pause_until = time.time() + seconds if paused and seconds else None
-        self._last_activity = None
         log.info("Presença %s%s", "pausada" if paused else "retomada", f" por {seconds:.0f} s" if paused and seconds else "")
 
     @property
@@ -131,8 +131,10 @@ class PresenceApp:
             self.detector.detect_plugins = bool(self.config["detect_plugin_hosts"])
             self._last_activity = None
             if self.ipc and self.ipc.client_id != str(self.config["client_id"]).strip():
-                self.ipc.close()
+                self.ipc.close()          # fechar a conexão já tira o cartão do perfil
                 self.ipc = None
+                self._on_profile = False
+                self._last_connect_try = 0.0
                 self.assets = AssetResolver(self.config["client_id"])
         self._check_updates()
         self._check_backup()
@@ -157,7 +159,8 @@ class PresenceApp:
             self.last_state = None
             self.screen = None
             self._set_status(self.t("tray_waiting"), False)
-            self._keepalive()
+            self.stats.save_if_due()      # se a gravação do fim da sessão falhou
+            self._connect()
             return
 
         preset, tracks, rack_state = self._current_state(target)
@@ -175,6 +178,7 @@ class PresenceApp:
         if self.paused:
             self._clear()
             self._set_status(self.t("tray_paused"), False)
+            self._connect()
             return
         if not str(self.config["client_id"]).strip():
             self._set_status(self.t("tray_no_client"), False)
@@ -357,10 +361,7 @@ class PresenceApp:
         programa reiniciar com o Guitar Rig minimizado."""
         data = {"pid": target.pid, "started_at": target.started_at, "preset": name, "cleared": cleared}
         try:
-            self.live_state_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.live_state_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, self.live_state_path)
+            files.write_text(self.live_state_path, json.dumps(data, ensure_ascii=False))
         except OSError as exc:
             log.debug("Não consegui salvar %s: %s", self.live_state_path, exc)
 
@@ -368,16 +369,24 @@ class PresenceApp:
         """Preset lido antes (e se o rack tinha sido limpo), desde que seja da mesma execução do
         Guitar Rig."""
         try:
-            data = json.loads(self.live_state_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            data = json.loads(files.read_text(self.live_state_path))
+            same_run = data.get("pid") == target.pid and abs(data.get("started_at", 0) - target.started_at) < 2
+        except (OSError, ValueError, AttributeError, TypeError):
             return None, False
-        same_run = data.get("pid") == target.pid and abs(data.get("started_at", 0) - target.started_at) < 2
         if same_run and data.get("preset"):
             log.info("Preset lembrado desta sessão do Guitar Rig: %s", data["preset"])
             return data["preset"], bool(data.get("cleared"))
         return None, False
 
     def _ensure_connected(self) -> bool:
+        if self._connect():
+            return True
+        self._set_status(self.t("tray_no_discord"), False)
+        return False
+
+    def _connect(self) -> bool:
+        """Liga no Discord, ou confere a ligação e responde os PINGs. Vale também sem o Guitar Rig e na pausa:
+        a conexão fica pronta, e o Painel diz a verdade sobre o Discord estar aberto."""
         if self.ipc and self.ipc.connected:
             try:
                 self.ipc.poll()
@@ -386,17 +395,19 @@ class PresenceApp:
                 log.warning("Discord desconectou: %s", exc)
         now = time.time()
         if now - self._last_connect_try < RETRY_SECONDS:
-            self._set_status(self.t("tray_no_discord"), False)
             return False
         self._last_connect_try = now
         self.ipc = DiscordIPC(self.config["client_id"])
         try:
             self.ipc.connect()
         except DiscordError as exc:
-            log.info("Sem Discord: %s", exc)
-            self._set_status(self.t("tray_no_discord"), False)
+            # Uma vez só: com o Discord fechado o dia todo, seria uma linha a cada 15 s no registro.
+            log.log(logging.DEBUG if self._no_discord_logged else logging.INFO, "Sem Discord: %s", exc)
+            self._no_discord_logged = True
             return False
+        self._no_discord_logged = False
         self._last_activity = None
+        self._on_profile = False
         self.assets.reset()
         return True
 
@@ -435,6 +446,7 @@ class PresenceApp:
             return
         try:
             response = self.ipc.set_activity(activity)
+            self._on_profile = True
             echo = (response.get("data") or {}).get("assets") or {}
             if self.assets.needs_fallback(activity["assets"], echo):
                 activity = build_activity(card, target, self.config, self.t, edition, version, self.assets.resolve)
@@ -463,18 +475,13 @@ class PresenceApp:
             return None, None
 
     def _clear(self) -> None:
-        if self._last_activity is not None and self.ipc:
+        # Não olhe o `_last_activity`: ele também é zerado para mandar o cartão de novo, e o cartão ficaria
+        # no perfil (até a 1.6.0, pausar não tirava nada de lá).
+        if self._on_profile and self.ipc:
             self.ipc.clear_activity()
+        self._on_profile = False
         self._last_activity = None
         self.showing = None
-
-    def _keepalive(self) -> None:
-        """Sem GR7 aberto, só responde PINGs; a conexão fica pronta para a próxima sessão."""
-        if self.ipc and self.ipc.connected:
-            try:
-                self.ipc.poll()
-            except DiscordError:
-                pass
 
     def _version(self, exe: str) -> str | None:
         if exe not in self._versions:

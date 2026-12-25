@@ -1,5 +1,7 @@
 import copy
+import errno
 import hashlib
+import http.client
 import io
 import json
 import tempfile
@@ -13,11 +15,12 @@ from gr7_presence import updates
 from gr7_presence.app import PresenceApp
 from gr7_presence.config import DEFAULTS
 from gr7_presence.gr7_state import PresetReader
+from gr7_presence.i18n import Translator
 from gr7_presence.preset_library import PresetLibrary
 from gr7_presence.stats import Stats
 from gr7_presence.update_page import note_sections
-from gr7_presence.updates import (CHECK_EVERY, Release, UpdateChecker, UpdateError, download, fetch_latest, is_newer,
-                                  parse_version, pop_last_result)
+from gr7_presence.updates import (CHECK_EVERY, RETRY_EVERY, Release, UpdateChecker, UpdateError, download, fetch_latest,
+                                  is_newer, parse_version, pop_last_result)
 
 ZIP_URL = updates.DOWNLOAD_PREFIX + "v1.1.0/GR7-Presence.zip"
 
@@ -86,6 +89,19 @@ class CheckerTest(unittest.TestCase):
         self.now += CHECK_EVERY
         self.assertTrue(self.checker.due())
 
+    def test_failed_check_is_tried_again_soon(self):
+        """Aberto junto com o Windows, o programa consulta antes de o Wi-Fi ligar. Esperar um dia deixava quem
+        desliga o PC toda noite sem saber de versão nenhuma."""
+        found, self.release = self.release, None
+        self.assertIsNone(self.checker.check())
+        self.assertFalse(self.checker.due())
+        self.now += RETRY_EVERY
+        self.assertTrue(self.checker.due())
+        self.release = found
+        self.assertEqual(self.checker.check(), found)
+        self.now += RETRY_EVERY
+        self.assertFalse(self.checker.due())
+
     def test_announces_each_version_once(self):
         self.assertEqual(self.checker.check(), self.release)
         self.assertIsNone(self.checker.check())              # mesma versão: sem aviso repetido
@@ -134,6 +150,25 @@ class DownloadTest(unittest.TestCase):
             raise urllib.error.URLError("caiu")
         with self.assertRaises(UpdateError):
             download(self.release(), self.folder, offline)
+        self.assertEqual(list(self.folder.iterdir()), [])
+
+    def test_errors_have_words_for_the_person(self):
+        def failing(exc):
+            def opener(request, timeout):
+                response = mock.MagicMock()
+                response.__enter__.return_value.read.side_effect = exc
+                return response
+            return opener
+        cases = [(self.release(), failing(http.client.IncompleteRead(b"")), "update_err_network"),   # caiu no meio
+                 (self.release(), failing(OSError(errno.ENOSPC, "cheio")), "update_err_disk"),
+                 (self.release(sha256="0" * 64), opener_returning(self.content), "update_err_checksum"),
+                 (self.release(sha256=None), None, "update_err_no_zip"),
+                 (self.release(zip_url="https://outro-site.com/x.zip"), None, "update_err_source")]
+        for release, opener, key in cases:
+            with self.assertRaises(UpdateError) as caught:
+                download(release, self.folder, opener)
+            self.assertEqual(caught.exception.key, key)
+            self.assertNotEqual(Translator("en")(key), key)
         self.assertEqual(list(self.folder.iterdir()), [])
 
 

@@ -83,6 +83,11 @@ class PresetLibrary:
 
     @property
     def index(self) -> dict[str, tuple[str, Path, bool]]:
+        return self._current()[0]
+
+    def _current(self) -> tuple[dict[str, tuple[str, Path, bool]], dict[str, str]]:
+        """O índice e os esqueletos dele, juntos: a janela (a prévia dos Ajustes) e o loop usam a biblioteca
+        ao mesmo tempo, e um índice novo com os esqueletos do velho daria erro."""
         with self._lock:
             now = time.monotonic()
             if self._index is not None and now - self._checked_at >= self.RESCAN_SECONDS:
@@ -98,7 +103,7 @@ class PresetLibrary:
                 self._skeletons = {}
                 for key in self._index:
                     self._skeletons.setdefault(skeleton(key), key)
-            return self._index
+            return self._index, self._skeletons
 
     def refresh(self) -> None:
         with self._lock:
@@ -108,34 +113,34 @@ class PresetLibrary:
     def match(self, text: str) -> tuple[str, float] | None:
         """Nome do preset mais parecido com `text` (texto do OCR) e a semelhança (0..1)."""
         key = " ".join(text.split()).strip(" *•·-").lower()
-        index = self.index
+        index, skeletons = self._current()
         if key in index:
             return index[key][0], 1.0
         if key.endswith(("...", "…")):
-            return self._match_truncated(key.rstrip(".… "))
+            return self._match_truncated(key.rstrip(".… "), index, skeletons)
         sk = skeleton(key)
         if len(sk) < 2:
             return None
-        if sk in self._skeletons:
-            return index[self._skeletons[sk]][0], 0.99
-        best = difflib.get_close_matches(sk, self._skeletons.keys(), n=1, cutoff=self.MATCH_CUTOFF)
+        if sk in skeletons:
+            return index[skeletons[sk]][0], 0.99
+        best = difflib.get_close_matches(sk, skeletons.keys(), n=1, cutoff=self.MATCH_CUTOFF)
         if not best:
             return None
-        return index[self._skeletons[best[0]]][0], difflib.SequenceMatcher(None, sk, best[0]).ratio()
+        return index[skeletons[best[0]]][0], difflib.SequenceMatcher(None, sk, best[0]).ratio()
 
-    def _match_truncated(self, start: str) -> tuple[str, float] | None:
+    def _match_truncated(self, start: str, index: dict, skeletons: dict[str, str]) -> tuple[str, float] | None:
         """Nome longo cortado pelo Guitar Rig ("ABCD - Post Punk Lead 6 (R..."): procura o preset
         cujo começo bate com o texto, tolerando erros de OCR. Só aceita se não houver empate."""
         sk = skeleton(start)
         if len(sk) < 6:
             return None
         scored = sorted(((difflib.SequenceMatcher(None, sk, s[:len(sk)]).ratio(), k)
-                         for s, k in self._skeletons.items() if len(s) > len(sk)), reverse=True)
+                         for s, k in skeletons.items() if len(s) > len(sk)), reverse=True)
         if not scored or scored[0][0] < self.MATCH_CUTOFF:
             return None
         if len(scored) > 1 and scored[1][0] == scored[0][0]:
             return None   # dois presets começam igual: melhor não chutar
-        return self._index[scored[0][1]][0], scored[0][0]
+        return index[scored[0][1]][0], scored[0][0]
 
     def load(self, name: str) -> PresetInfo | None:
         key = name.lower()
@@ -146,8 +151,9 @@ class PresetLibrary:
         if entry:
             try:
                 info = parse_buffer(entry[1].read_bytes())
-            except OSError as exc:
-                log.warning("Não consegui ler %s: %s", entry[1], exc)
+            except OSError as exc:       # preso por um instante: sem guardar, a próxima volta lê de novo
+                log.debug("Não consegui ler %s: %s", entry[1], exc)
+                return None
             if info is not None:
                 info.name = info.name or entry[0]
                 info.is_factory = entry[2]

@@ -4,6 +4,7 @@ import time as _time
 import unittest
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from unittest import mock
 
 from gr7_presence import achievements as A
 from gr7_presence.stats import Stats
@@ -342,6 +343,21 @@ class TrackerTest(unittest.TestCase):
         self.assertEqual(t.check(date(2026, 2, 1)), [])
         self.assertTrue(list(self.base.glob("conquistas.corrompido-*.json")))
         json.loads((self.base / "conquistas.json").read_text(encoding="utf-8"))
+
+    def test_held_file_waits(self):
+        """Preso por outro programa ao abrir, o registro não é dado como vazio: as marcas que o histórico já não
+        explica (meta mudada, por exemplo) sumiriam."""
+        self.stats.sessions = daily(JAN, 12)
+        path, today = self.base / "conquistas.json", date(2026, 2, 1)
+        self.tracker().check(today)
+        saved = path.read_text(encoding="utf-8")
+        self.stats.sessions = []
+        with mock.patch("gr7_presence.files.read_text", side_effect=PermissionError(13, "preso")):
+            tracker = self.tracker()
+            self.assertEqual(tracker.check(today), [])
+        self.assertEqual(path.read_text(encoding="utf-8"), saved)
+        self.assertEqual((tracker.check(today), tracker.first_run_count), ([], 0))
+        self.assertGreater(A.unlocked_marks(tracker.results()), 5)
 
     def test_check_every_minute(self):
         self.stats.sessions = daily(JAN, 6)

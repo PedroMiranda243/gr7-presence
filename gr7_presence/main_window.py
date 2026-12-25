@@ -147,6 +147,23 @@ class _Entry:
             self.var.set(self.placeholder)
             self.widget.configure(fg=K.FAINT)
 
+    def sync(self, spec: K.Field) -> None:
+        """Acompanha a página: o idioma troca o texto de exemplo, e restaurar uma cópia troca o valor. Com a
+        pessoa digitando no campo, vale o que ela digita."""
+        self.on_change = None               # pôr o valor aqui não é a pessoa mudando
+        try:
+            if self.widget.focus_get() is not self.widget:
+                current = "" if self.showing_placeholder else self.var.get()
+                if spec.value != current:
+                    self.showing_placeholder = False
+                    self.var.set(spec.value)
+                    self.widget.configure(fg=K.TEXT)
+                if not spec.value and (not self.showing_placeholder or spec.placeholder != self.placeholder):
+                    self.placeholder = spec.placeholder
+                    self._show_placeholder()
+        finally:
+            self.placeholder, self.on_change = spec.placeholder, spec.on_change
+
     def _focus_in(self, _event) -> None:
         if self.showing_placeholder:
             self.var.set("")
@@ -263,6 +280,7 @@ class MainWindow:
             self.current = page
             self.view.yview_moveto(0)
             self._layout_side()
+            self.win.update_idletasks()   # sem o painel da direita, a página é mais larga: desenha já no tamanho certo
             self._shown()
             self.render_page()
             self.render_rail()
@@ -284,6 +302,13 @@ class MainWindow:
         self.win.focus_force()
 
     def close(self) -> None:
+        for page in self.pages:             # o que a pessoa acabou de digitar e ainda ia ser gravado
+            flush = getattr(page, "flush", None)
+            if flush:
+                try:
+                    flush()
+                except Exception:
+                    log.exception("Falha ao fechar a página %s", page.key)
         self.alive = False
         self.close_menu()
         for job in self._jobs.values():
@@ -386,7 +411,7 @@ class MainWindow:
         for spec in fields:
             keep.add(spec.key)
             entry = self._entries.get(spec.key) or self._entries.setdefault(spec.key, _Entry(self, spec))
-            entry.on_change = spec.on_change
+            entry.sync(spec)
             self.view.coords(entry.item, (spec.x + 12) * self.scale, (spec.y + spec.h / 2) * self.scale)
             self.view.itemconfigure(entry.item, width=round((spec.w - 24) * self.scale))
         for key in [k for k in self._entries if k not in keep]:
@@ -522,11 +547,11 @@ class MainWindow:
     def _refresh(self) -> None:
         if not self.alive:
             return
+        self._jobs["refresh"] = self.win.after(self._refresh_ms(), self._refresh)
         if self.win.state() != "iconic" and not self._drag:   # minimizada, ninguém está vendo
             self.render_page()
             self.render_side()
             self.render_rail()
-        self._jobs["refresh"] = self.win.after(self._refresh_ms(), self._refresh)
 
     def _refresh_ms(self) -> int:
         """O Painel conta os segundos do cartão; as outras páginas mudam devagar."""

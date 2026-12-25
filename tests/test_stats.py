@@ -3,7 +3,9 @@ import tempfile
 import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
+from gr7_presence import files
 from gr7_presence import stats as stats_mod
 from gr7_presence.stats import Stats, _streaks
 
@@ -107,6 +109,71 @@ class StatsTest(unittest.TestCase):
         s = Stats(self.path)
         self.assertEqual(s.sessions, [])
         self.assertTrue(any(p.name.startswith("stats.corrompido") for p in self.path.parent.iterdir()))
+
+    def test_not_what_the_program_writes(self):
+        for text in ("[]", "null", '"x"', '{"sessions": null}', '{"sessions": {}}'):
+            self.path.write_text(text, encoding="utf-8")
+            self.assertEqual(Stats(self.path).sessions, [], text)
+
+    def test_held_file_never_loses_the_history(self):
+        """Antivírus ou OneDrive com o arquivo na hora de abrir: a sessão seguinte apagava tudo."""
+        start = ts(date.today())
+        self.play(Stats(self.path), start - 7200, 600)
+        with mock.patch.object(files, "read_text", side_effect=PermissionError(13, "preso")):
+            s = Stats(self.path)
+            self.play(s, start, 300)                          # ainda preso: não grava por cima
+        self.assertEqual(len(json.loads(self.path.read_text(encoding="utf-8"))["sessions"]), 1)
+        s._last_save = 0
+        s.save_if_due()                                       # soltaram o arquivo
+        self.assertEqual([x["seconds"] for x in Stats(self.path).sessions], [600, 300])
+        self.assertEqual(len(s.sessions), 2)
+
+    def test_disk_error_is_tried_again(self):
+        s = Stats(self.path)
+        with mock.patch("gr7_presence.files.os.replace", side_effect=OSError("disco cheio")):
+            self.play(s, ts(date.today()), 600)               # não dá erro: o loop segue
+        s.save_if_due()
+        self.assertEqual(Stats(self.path).sessions, [])       # espera um minuto, sem insistir a cada volta
+        s._last_save = 0
+        s.save_if_due()
+        self.assertEqual(len(Stats(self.path).sessions), 1)
+
+    def test_strange_sessions(self):
+        """Um campo com o tipo errado fazia toda conta dar erro, e o perfil parava."""
+        good = {"start": 1_700_000_000.0, "end": 1_700_000_600.0, "seconds": 600, "mode": "standalone", "host": None,
+                "days": {"2023-11-14": 600}, "presets": {"A": 600}, "amps": {}, "last_preset": "A", "last_amp": None}
+        lost = [{}, 5, None, good | {"start": None}, good | {"start": "x"}, good | {"start": 0}, good | {"start": 1e15},
+                good | {"seconds": None}, good | {"seconds": "600"}, good | {"seconds": -1}]
+        fixed = [good | {"days": []}, good | {"days": {"abc": 1, "1969-12-31": 5, "2023-11-14": "5"}},
+                 good | {"presets": {"a": "b", "c": 5}}, good | {"end": "x"}, good | {"backing": "x"}, good | {"last_preset": 5}]
+        self.path.write_text(json.dumps({"sessions": [good, *lost, *fixed]}), encoding="utf-8")
+        s = Stats(self.path)
+        s.turn_hour = lambda: 4
+        self.assertEqual((s.sessions[0], len(s.sessions)), (good, 1 + len(fixed)))
+        self.assertEqual(s.sessions[3]["presets"], {"c": 5})
+        self.assertEqual(s.summary().sessions, 7)
+        kept = [p for p in self.path.parent.iterdir() if ".corrompido-" in p.name]
+        self.assertEqual(len(json.loads(kept[0].read_text(encoding="utf-8"))["sessions"]), 17)   # nada se perde
+
+    def test_reopened_with_guitar_rig_still_open(self):
+        """Uma atualização no meio da sessão: ela continua, em vez de virar duas."""
+        start = ts(date.today())
+        first = Stats(self.path)
+        first.start(start, "standalone")
+        first._tick_at = start
+        for i in range(1, 11):
+            first.tick("A", "Plex", now=start + i * 10)
+        first.save()                                          # e o programa fecha
+        again = Stats(self.path)
+        again.start(start + 0.01, "standalone")
+        self.assertEqual((again.sessions, again.current["seconds"], again.summary().sessions), ([], 100.0, 1))
+        again._tick_at = start + 200
+        again.tick("B", "Plex", now=start + 210)
+        again.end()
+        saved = Stats(self.path).sessions
+        self.assertEqual([(x["seconds"], x["presets"]) for x in saved], [(110.0, {"A": 100.0, "B": 10.0})])
+        again.start(start + 900, "standalone")                # o Guitar Rig foi aberto de novo
+        self.assertEqual((len(again.sessions), again.current["seconds"]), (1, 0.0))
 
 
 class StreakTest(unittest.TestCase):

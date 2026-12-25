@@ -106,6 +106,19 @@ class SettingsPage:
         self.config.update(key, value)
         self.on_change()
 
+    def _set_language(self, lang: str) -> None:
+        """O botão que vem no programa muda de idioma junto; o que a pessoa escreveu fica como está."""
+        self._backup_note = {}                    # os recados das cópias já estão escritos no idioma de antes
+        standard = {Translator(code)("button_default") for code in ("pt", "en")}
+        buttons = copy.deepcopy(self.buttons())
+        if any(b["label"] in standard for b in buttons):
+            for b in buttons:
+                if b["label"] in standard:
+                    b["label"] = Translator(lang)("button_default")
+            self._buttons = buttons
+            self._save_buttons()
+        self._set("language", lang)
+
     def _toggle(self, key: str) -> None:
         self._set(key, not self.config[key])
 
@@ -132,6 +145,10 @@ class SettingsPage:
         if self.host:   # grava quando a pessoa para de digitar, para não reenviar o cartão a cada letra
             self.host.later(700, self._save_buttons, key="buttons")
         self.on_change()
+
+    def flush(self) -> None:
+        """A janela vai fechar: grava o que ainda esperava a pessoa parar de digitar."""
+        self._save_buttons()
 
     def _save_buttons(self) -> None:
         if self._buttons is not None:
@@ -355,7 +372,7 @@ class SettingsPage:
             langs = ["pt", "en"]
             current = langs.index(self.config["language"]) if self.config["language"] in langs else 0
             _w, _h, segs = K.segmented(p, x + width, y, labels, current, langs,
-                                       [lambda lang=lang: self._set("language", lang) for lang in langs])
+                                       [lambda lang=lang: self._set_language(lang) for lang in langs])
             regions.extend(segs)
         return t("set_language"), "", width, 36, draw
 
@@ -454,8 +471,8 @@ class SettingsPage:
         return t("set_restore"), hint, ("select", [label, t("date_full", d=28, m=12, y=2028) + ", 28:58"]), 34, draw
 
     def _copy_now(self, t: Translator) -> None:
-        self.stats.save()
         try:
+            self.stats.save()
             made = self.backups.make(force=True)
             self._backup_note["make"] = t("set_backup_done") if made else Bad(t("set_backup_nothing"))
         except OSError as exc:

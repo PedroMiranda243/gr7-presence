@@ -95,6 +95,18 @@ class MakeTest(Folder):
         self.assertEqual(len(again.copies()), 2)
 
 
+    def test_failure_is_tried_again_the_same_day(self):
+        self.write()
+        with mock.patch("gr7_presence.backup.os.replace", side_effect=PermissionError(13, "preso")):
+            with self.assertRaises(OSError):
+                self.backups.run_if_due()
+        self.backups.run_if_due()                          # não insiste de 5 em 5 segundos
+        self.assertEqual(self.backups.copies(), [])
+        self.clock += timedelta(seconds=B.RETRY_SECONDS)
+        self.backups.run_if_due()
+        self.assertEqual(len(self.backups.copies()), 1)
+
+
 class KeepTest(Folder):
     def test_last_14_and_one_a_month(self):
         copies = [B.Copy(NIGHT - timedelta(days=n), name(NIGHT - timedelta(days=n))) for n in range(600)]
@@ -258,7 +270,7 @@ class RestoreTest(Program):
 
     def test_disk_full_keeps_the_history(self):
         self.later()
-        with mock.patch("gr7_presence.stats.os.replace", side_effect=OSError("disco cheio")):
+        with mock.patch("gr7_presence.files.os.replace", side_effect=OSError("disco cheio")):
             with self.assertRaises(OSError):
                 self.stats.replace([])
         self.assertEqual(len(self.stats.sessions), 42)

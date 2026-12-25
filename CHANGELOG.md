@@ -9,6 +9,37 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 
 ## [Não lançado]
 
+Uma revisão do programa inteiro, da instalação à atualização. Nenhuma tela mudou de lugar.
+
+### Correções
+- **Pausar tira mesmo o cartão do seu perfil.** Antes, o último cartão continuava lá durante a pausa.
+- **As suas estatísticas ficam mais protegidas.** Se outro programa (o antivírus, o OneDrive) segurasse o
+  arquivo bem na hora em que o GR7 Presence abria, o histórico podia recomeçar do zero. Agora ele espera, tenta
+  de novo e nunca grava por cima do que não conseguiu ler.
+- **Uma sessão não vira mais duas** quando o GR7 Presence reinicia, ou se atualiza, com o Guitar Rig aberto.
+- **O perfil não para se o disco encher** ou se um arquivo ficar preso: o programa segue e tenta gravar de novo.
+- **Abrir pelo atalho com o programa já aberto mostra a janela.** Antes não acontecia nada.
+- **O ícone aparece mesmo com o Windows ainda carregando.** Aberto junto com o Windows, o programa às vezes
+  ficava rodando sem ícone perto do relógio.
+- **Se o programa não conseguir abrir, ele diz por quê,** numa mensagem na tela.
+- **O aviso de versão nova chega no mesmo dia.** Se o computador ligava sem internet, a próxima consulta era só
+  no dia seguinte; agora é em 15 minutos.
+- **A atualização não esquece o download** se você fechar a janela no meio, não fica presa em "Baixando" e
+  explica os erros com palavras simples.
+- **Os Ajustes guardam o que você acabou de digitar** nos botões do perfil, mesmo fechando a janela em seguida.
+  Mudar uma opção também não se desfaz mais sozinho, o que podia acontecer de vez em quando.
+- **Um erro ao editar o `config.json` à mão não estraga mais nada.** Uma opção escrita errado volta ao padrão, e
+  o que você escreveu fica guardado ao lado, em `config.corrompido-<número>.json`.
+- **O Painel diz a verdade sobre o Discord** quando o Guitar Rig está fechado: ele podia aparecer como fechado
+  estando aberto.
+- **Sair dos Ajustes não mostra mais a outra página espremida** por um instante.
+- **Em inglês, o botão do perfil também fica em inglês,** se você não tiver mudado o texto dele.
+- **Instalação:**
+  - Rodar o `instalar.bat` de dentro do zip, sem extrair, agora explica o que fazer.
+  - Se o programa estiver aberto, o instalador pergunta se pode fechar.
+  - Se o Python do computador foi trocado ou desinstalado, o instalador refaz o ambiente do programa.
+  - Pastas com `[colchetes]` no nome funcionam.
+
 ## [1.6.0] - 2026-12-25
 
 ### Como atualizar

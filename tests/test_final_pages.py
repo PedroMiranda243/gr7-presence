@@ -135,9 +135,27 @@ class TrayMenuTest(unittest.TestCase):
         self.ui._queue.put(("update_progress", 10, 100))
         self.ui._drain()
         self.assertEqual((self.ui._update_page.state, self.ui._update_page.done), ("downloading", 10))
-        self.ui._queue.put(("update_error", "sem internet"))
+        self.ui._queue.put(("update_error", "update_err_network"))
         self.ui._drain()
-        self.assertEqual(self.ui._update_page.error, "sem internet")
+        self.assertEqual(self.ui._update_page.error, "a conexão com o GitHub falhou")
+
+    def test_closing_the_window_keeps_the_download(self):
+        """Fechar e abrir a janela no meio do download mostrava a página do começo, e dava para baixar duas vezes."""
+        self.app.updates.available = RELEASE
+        self.ui._show_main("update")
+        page = self.ui._update_page
+        page.set_progress(10, 100)
+        self.ui._main_window.close()
+        self.ui._show_main("update")
+        self.addCleanup(self.ui._main_window.close)
+        self.assertIs(self.ui._main_window.by_key["update"], page)
+        self.assertEqual(page.state, "downloading")
+
+    def test_unexpected_download_error_reaches_the_page(self):
+        with mock.patch("gr7_presence.tray.updates.download", side_effect=RuntimeError("defeito")), \
+                self.assertLogs("gr7_presence.tray", "ERROR"):
+            self.ui._download(RELEASE)
+            self.assertEqual(self.ui._queue.get(timeout=5), ("update_error", "update_err_other"))
 
     def test_welcome_only_once(self):
         self.ui._show_welcome()

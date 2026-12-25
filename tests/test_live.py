@@ -2,6 +2,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from gr7_presence.assets import AssetResolver
 from PIL import Image, ImageDraw
@@ -65,6 +66,11 @@ class LibraryAndPickTest(unittest.TestCase):
         os.utime(user / "Rack Presets", (later, later))
         self.assertEqual(library.match("ABCD - Indie Lead 1")[0], "ABCD - Indie Lead 1")
         self.assertFalse(library.load("ABCD - Indie Lead 1").is_factory)
+
+    def test_preset_held_for_a_moment(self):
+        with mock.patch.object(Path, "read_bytes", side_effect=PermissionError(13, "preso")):
+            self.assertIsNone(self.library.load("Auto Rhythm"))
+        self.assertEqual(self.library.load("Auto Rhythm").amp, "Plex")
 
     def test_truncated_names(self):
         factory = Path(self.tmp.name) / "Rack Presets"
@@ -163,6 +169,17 @@ class AssetResolverTest(unittest.TestCase):
         self.assertFalse(self.resolver.needs_fallback(sent, {}))   # já está no plano B
         self.resolver.reset()
         self.assertEqual(self.resolver.resolve("tape"), "tape")
+
+    def test_list_of_images_is_asked_again(self):
+        """Sem internet na primeira vez, a lista vazia ficava valendo até fechar o programa."""
+        found, answers = {"gr7_logo": "900"}, [{}]
+        self.resolver._fetch = lambda: answers.pop()
+        sent = {"large_image": "gr7_logo"}
+        self.assertFalse(self.resolver.needs_fallback(sent, {}))
+        self.assertFalse(self.resolver.needs_fallback(sent, {}))     # não consulta a cada cartão
+        answers.append(found)
+        self.resolver.reset()                                        # o Discord voltou
+        self.assertTrue(self.resolver.needs_fallback(sent, {}))
 
 
 if __name__ == "__main__":

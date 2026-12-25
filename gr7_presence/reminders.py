@@ -9,12 +9,12 @@ from __future__ import annotations
 import json
 import logging
 import math
-import os
 import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
+from . import files
 from .achievement_view import best_per_key, joined_names
 from .achievements import Result, unlocks
 from .i18n import Translator, format_time
@@ -44,7 +44,7 @@ class Reminders:
 
     def _load(self) -> None:
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(files.read_text(self.path))
             week, day = data.get("week"), data.get("goal_day")
             self._week = week if isinstance(week, str) else None
             self._goal_day = day if isinstance(day, str) else None
@@ -55,10 +55,7 @@ class Reminders:
 
     def _save(self) -> None:
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"version": 1, "week": self._week, "goal_day": self._goal_day}), encoding="utf-8")
-            os.replace(tmp, self.path)
+            files.write_text(self.path, json.dumps({"version": 1, "week": self._week, "goal_day": self._goal_day}))
         except OSError as exc:
             log.warning("Não consegui gravar os avisos: %s", exc)
 

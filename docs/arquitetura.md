@@ -37,8 +37,8 @@ flowchart LR
 
 A cada 5 segundos, o `app.tick()`:
 
-1. Recarrega o `config.json` se ele mudou, e dispara a consulta de versão nova se já passou um dia
-   (em outra thread, para não segurar o loop).
+1. Recarrega o `config.json` se ele mudou, e dispara a consulta de versão nova se já passou um dia,
+   ou 15 minutos quando a última falhou (em outra thread, para não segurar o loop).
 2. Pergunta ao `detector` se o Guitar Rig está aberto: como programa (`Guitar Rig 7.exe`) ou como VST3
    carregado numa DAW conhecida. Mudou o processo? Fecha a sessão de estatísticas e abre outra.
 3. Descobre o estado atual (`_current_state`):
@@ -112,7 +112,7 @@ desenho do campo (a página devolve onde ficam), a lista de opções é uma jane
 controle deslizante usa o arrastar do mouse. A página de Ajustes tem ainda um painel fixo à direita (a
 prévia), que não rola junto com o formulário.
 
-As opções mudadas na janela são gravadas com `Config.update`, que faz o loop recarregar o arquivo na
+As opções mudadas na janela são gravadas com `Config.update`, que avisa o loop para reaplicar tudo na
 volta seguinte (idioma, detecção de DAWs, reenvio do cartão), sem reiniciar.
 
 O Painel só lê o que o loop guardou na última volta, sem perguntar nada ao Guitar Rig nem ao Discord:
@@ -122,11 +122,13 @@ a posição no rodízio e quando foi enviada), `app.screen` (lendo, minimizada o
 
 ## Arquivos de dados
 
-Tudo em `dados\`, dentro da pasta do programa (ver a decisão D3):
+Tudo em `dados\`, dentro da pasta do programa (ver a decisão D3). Quem lê e grava é o `files.py`: ele tenta de novo
+quando o arquivo está preso por outro programa, e grava ao lado para trocar de uma vez. Arquivo que existe e não deu
+para ler nunca é regravado:
 
 | Arquivo | Conteúdo |
 |---|---|
-| `config.json` | Opções (README › Configuração); recarregado ao salvar |
+| `config.json` | Opções (README › Configuração); recarregado ao salvar. Opção com o tipo errado vale o padrão, e um arquivo ilegível ganha uma cópia em `config.corrompido-<horário>.json` antes de ser regravado |
 | `stats.json` | Sessões de prática, com o tempo por dia do relógio (o dia de prática é calculado ao ler, em `practice_days`); um arquivo ilegível é guardado como `stats.corrompido-<horário>.json` |
 | `live_state.json` | Último preset lido na tela, para sobreviver a um reinício com o Guitar Rig minimizado |
 | `copias\` | As cópias de segurança (`gr7-copia-<data>-<hora>.zip`, com `stats.json`, `conquistas.json` e `config.json`): as 14 últimas e uma por mês, por 12 meses |

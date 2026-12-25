@@ -28,7 +28,7 @@ body:
     id: versao
     attributes:
       label: Versão do GR7 Presence
-      description: Aparece no menu do ícone da bandeja (botão direito), por exemplo "GR7 Presence 1.0.0".
+      description: Na janela do programa, em Ajustes, na linha "Avançado".
     validations:
       required: true
   - type: input
@@ -41,6 +41,6 @@ body:
     attributes:
       label: Trecho do log
       description: |
-        Botão direito na bandeja > "Abrir pasta de dados" > gr7_presence.log. Cole as últimas linhas.
+        Na janela do programa, em Ajustes, "Avançado" > "Registros" > gr7_presence.log. Cole as últimas linhas.
         O log pode ter nomes de presets e de faixas: apague o que não quiser mostrar.
       render: text
