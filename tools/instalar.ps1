@@ -10,9 +10,10 @@ trap {
     exit 1
 }
 $Root = Split-Path -Parent $PSScriptRoot
-Set-Location $Root
+Set-Location -LiteralPath $Root      # pasta com [colchetes] no nome é um caminho, não um filtro
 $Venv = Join-Path $Root '.venv\Scripts\python.exe'
 $VenvW = Join-Path $Root '.venv\Scripts\pythonw.exe'
+$WorkDir = [WildcardPattern]::Escape($Root)   # o -WorkingDirectory lê [ ] como filtro, e o programa não abriria
 $PythonUrl = 'https://www.python.org/downloads/release/python-3119/'
 
 function Step($text) { Write-Host ""; Write-Host "  $text" -ForegroundColor Cyan }
@@ -51,9 +52,30 @@ function Find-Python {
 Write-Host ""
 Write-Host "  === GR7 Presence: Discord Rich Presence para o Guitar Rig 7 ===" -ForegroundColor White
 
+# ---- O programa aberto -----------------------------------------------------------------------
+# Aberto, ele prende os arquivos das dependências, e no fim continuaria rodando a versão antiga.
+function Get-Running {
+    @(Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' or Name='python.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -like '*-m gr7_presence*' })
+}
+if (-not $Teste -and -not $Atualizacao -and (Get-Running).Count) {
+    Warn "O GR7 Presence está aberto, e precisa fechar para instalar."
+    if (-not (Ask "Fechar agora?")) {
+        Warn "Feche pelo ícone perto do relógio (botão direito > Sair) e rode o instalar.bat de novo."
+        exit 1
+    }
+    Get-Running | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 1
+}
+
 # ---- 1. Python -------------------------------------------------------------------------------
 Step "[1/5] Procurando o Python..."
-if (Test-Path $Venv) {
+# Um .venv aponta para o Python com que foi criado. Se ele foi desinstalado, a pasta existe e nada roda.
+$venvOk = $false
+if (Test-Path -LiteralPath $Venv) {
+    try { & $Venv -c "import sys" 2>$null; $venvOk = ($LASTEXITCODE -eq 0) } catch { }
+}
+if ($venvOk) {
     Ok "Ambiente Python já existe (.venv)."
 } elseif ($Atualizacao) {
     throw "Ambiente Python (.venv) não encontrado; rode o instalar.bat."
@@ -77,7 +99,7 @@ if (Test-Path $Venv) {
     }
     Ok "Usando $python"
     Step "[2/5] Criando o ambiente Python (.venv)..."
-    & $python -m venv .venv
+    & $python -m venv --clear .venv
     if ($LASTEXITCODE -ne 0) { throw "Não consegui criar o ambiente Python." }
     Ok "Pronto."
 }
@@ -121,20 +143,19 @@ if ($Atualizacao) {
     & $Venv -c "from gr7_presence import autostart as a; print(len(a.refresh_shortcuts()))" | Out-Null
     if ($LASTEXITCODE -eq 0) { Ok "Atalhos atualizados." }
     else { Warn "Não consegui atualizar os atalhos; eles continuam funcionando com o ícone antigo." }
-    Start-Process -FilePath $VenvW -ArgumentList '-m', 'gr7_presence' -WorkingDirectory $Root
+    Start-Process -FilePath $VenvW -ArgumentList '-m', 'gr7_presence' -WorkingDirectory $WorkDir
     Ok "Atualização instalada; abrindo o GR7 Presence."
     exit 0
 }
 
 # ---- 4. Atalhos ------------------------------------------------------------------------------
 Step "[5/5] Criando o atalho no Menu Iniciar..."
-$menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\GR7 Presence.lnk'
-& $Venv -c "from gr7_presence import autostart as a; from pathlib import Path; a.create_shortcut(Path(r'$menu'))"
+& $Venv -c "from gr7_presence import autostart as a; a.create_shortcut(a.MENU_SHORTCUT)"
 if ($LASTEXITCODE -ne 0) { throw "Não consegui criar o atalho no Menu Iniciar." }
 Ok "Atalho 'GR7 Presence' criado no Menu Iniciar."
 if (Ask "Abrir o GR7 Presence junto com o Windows?") {
     & $Venv -m gr7_presence --autostart on | Out-Null
-    Ok "Vai abrir sozinho com o Windows (dá para desligar no menu da bandeja)."
+    Ok "Vai abrir sozinho com o Windows (dá para desligar na janela do programa, em Ajustes)."
 } else {
     & $Venv -m gr7_presence --autostart off | Out-Null
     Ok "Abra pelo Menu Iniciar quando for tocar."
@@ -143,4 +164,4 @@ if (Ask "Abrir o GR7 Presence junto com o Windows?") {
 Write-Host ""
 Write-Host "  Pronto! Abrindo o GR7 Presence na bandeja do sistema (perto do relógio)." -ForegroundColor Green
 Write-Host "  Abra o Guitar Rig 7 e confira seu perfil no Discord."
-Start-Process -FilePath $VenvW -ArgumentList '-m', 'gr7_presence' -WorkingDirectory $Root
+Start-Process -FilePath $VenvW -ArgumentList '-m', 'gr7_presence' -WorkingDirectory $WorkDir
