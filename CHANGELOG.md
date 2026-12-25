@@ -9,13 +9,25 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 
 ## [Não lançado]
 
+## [1.6.0] - 2026-12-25
+
+### Como atualizar
+- **Da 1.1.0 em diante:** botão direito no ícone da bandeja › **⬆️ Atualizar para a versão 1.6.0** ›
+  **Atualizar agora**.
+- **Da 1.0.0 ou de antes:** à mão. Botão direito na bandeja › **Sair**, extraia o zip **na mesma
+  pasta**, substituindo os arquivos, e rode o `instalar.bat`.
+- **Os seus dias seguidos e a meta podem mudar de número,** porque o dia agora vira às 4 h e o histórico
+  é recontado. Pode sair um aviso de conquistas novas por causa disso. Suas estatísticas e opções continuam
+  guardadas na pasta `dados`, que a atualização não toca.
+- **Depois de atualizar, vale a pena** abrir **Ajustes › Cópia de segurança** e escolher uma segunda pasta.
+
 ### Mudanças
-- **Meta da semana.** Além da meta diária, dá para ter uma meta de horas por semana, em **Ajustes ›
-  Prática**. Ela aparece como uma segunda barra no Painel. Vem sem meta.
-- **Extras, uma seção nova nos Ajustes.** São avisos para quem quiser, todos **desligados**:
-  - **Resumo da semana:** no começo da semana, quanto você tocou na anterior, a comparação e as conquistas.
-  - **Lembrete da meta:** na hora que você escolher, quanto falta para a meta do dia.
-  - **Lembrete de descanso:** depois de um tempo seguido com o Guitar Rig aberto.
+- **Quem toca de madrugada não perde mais a sequência.** O dia agora vira às 4 h, e não à meia-noite: tocar
+  das 23 h às 2 h conta como uma noite só, na meta, nos dias seguidos, nos gráficos e nas conquistas de
+  dias. As conquistas de data e hora, como Coruja e Sexta-feira 13, continuam seguindo o relógio.
+  - **Os seus números podem mudar,** porque o histórico inteiro é recontado. Nada do que está gravado é
+    alterado, e nenhuma conquista que você já ganhou se perde.
+  - **Prefere como era?** Em **Ajustes › Prática › O dia vira às**, escolha **Meia-noite** ou outra hora.
 - **Cópia de segurança das suas estatísticas.** O programa guarda sozinho uma cópia por dia em que algo
   mudou, com as estatísticas, as conquistas e os ajustes. Ficam as 14 últimas e uma por mês. Em **Ajustes ›
   Cópia de segurança** você também pode:
@@ -23,12 +35,12 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
   - **Escolher uma segunda pasta,** no OneDrive ou em outro disco. Recomendado: é ela que salva o seu
     histórico se a pasta do programa se perder.
   - **Restaurar** uma cópia pela data. O que está valendo vira uma cópia antes, então dá para desfazer.
-- **Quem toca de madrugada não perde mais a sequência.** O dia agora vira às 4 h, e não à meia-noite: tocar
-  das 23 h às 2 h conta como uma noite só, na meta, nos dias seguidos, nos gráficos e nas conquistas de
-  dias. As conquistas de data e hora, como Coruja e Sexta-feira 13, continuam seguindo o relógio.
-  - **Os seus números podem mudar,** porque o histórico inteiro é recontado. Nada do que está gravado é
-    alterado, e nenhuma conquista que você já ganhou se perde.
-  - **Prefere como era?** Em **Ajustes › Prática › O dia vira às**, escolha **Meia-noite** ou outra hora.
+- **Meta da semana.** Além da meta diária, dá para ter uma meta de horas por semana, em **Ajustes ›
+  Prática**. Ela aparece como uma segunda barra no Painel. Vem sem meta.
+- **Extras, uma seção nova nos Ajustes.** São avisos para quem quiser, todos **desligados**:
+  - **Resumo da semana:** no começo da semana, quanto você tocou na anterior, a comparação e as conquistas.
+  - **Lembrete da meta:** na hora que você escolher, quanto falta para a meta do dia.
+  - **Lembrete de descanso:** depois de um tempo seguido com o Guitar Rig aberto.
 
 ## [1.5.0] - 2026-11-08
 
@@ -260,7 +272,8 @@ Primeira versão publicada no GitHub.
 - O ícone oficial do Guitar Rig deixou de vir no zip, porque é arte da Native Instruments. O
   instalador copia o ícone do Guitar Rig instalado no seu PC.
 
-[Não lançado]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.5.0...HEAD
+[Não lançado]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.4.4...v1.5.0
 [1.4.4]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.4.3...v1.4.4
 [1.4.3]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.4.2...v1.4.3
