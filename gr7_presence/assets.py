@@ -9,23 +9,28 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import urllib.request
+from http.client import HTTPException
 
 log = logging.getLogger(__name__)
 
 API = "https://discord.com/api/v10/oauth2/applications/{app}/assets"
 CDN = "https://cdn.discordapp.com/app-assets/{app}/{asset}.png"
+RETRY_SECONDS = 600.0      # sem internet, a consulta segura o loop por alguns segundos: não tente a cada cartão
 
 
 class AssetResolver:
     def __init__(self, client_id: str):
         self.client_id = str(client_id).strip()
         self.use_urls = False
-        self._ids: dict[str, str] | None = None
+        self._ids: dict[str, str] = {}
+        self._tried_at: float | None = None
 
     def reset(self) -> None:
         """Nova conexão com o Discord: volta a tentar as chaves."""
         self.use_urls = False
+        self._tried_at = None
 
     def resolve(self, key: str) -> str:
         if self.use_urls and self._ids and key in self._ids:
@@ -37,8 +42,9 @@ class AssetResolver:
         missing = [k for k in ("large_image", "small_image") if sent.get(k) and not echo.get(k)]
         if not missing or self.use_urls:
             return False
-        if self._ids is None:
+        if not self._ids and (self._tried_at is None or time.monotonic() - self._tried_at >= RETRY_SECONDS):
             self._ids = self._fetch()
+            self._tried_at = time.monotonic()
         if not self._ids:
             return False
         self.use_urls = True
@@ -50,6 +56,6 @@ class AssetResolver:
         try:
             with urllib.request.urlopen(req, timeout=10) as resp:
                 return {a["name"]: a["id"] for a in json.load(resp)}
-        except (OSError, ValueError, KeyError) as exc:
+        except (OSError, ValueError, KeyError, TypeError, HTTPException) as exc:
             log.warning("Não consegui buscar a lista de imagens do app: %s", exc)
             return {}

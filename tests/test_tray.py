@@ -66,6 +66,52 @@ class NotificationTest(unittest.TestCase):
         self.ui._drain()
         self.assertIn("1.3.0", self.ui.icon.notify.call_args.args[0])
 
+    def test_one_bad_request_does_not_kill_the_tray(self):
+        """Com o Explorer reiniciando, trocar o ícone dá erro. A fila parava de ser lida, e nem o "Sair" do menu
+        funcionava mais."""
+        self.ui.icon.update_menu.side_effect = OSError("a bandeja não respondeu")
+        self.ui._queue.put(("status", "x", True))
+        self.ui._queue.put(("note", "Título", "Texto"))
+        with self.assertLogs("gr7_presence.tray", "ERROR"), mock.patch.object(self.ui.root, "after") as after:
+            self.ui._drain()
+        self.assertEqual(self.ui._notes, [("Título", "Texto")])
+        after.assert_called_once_with(250, self.ui._drain)
+
+    def test_opened_again_shows_the_window(self):
+        asked = [True]
+        self.ui.asked_to_show = lambda: bool(asked) and asked.pop()
+        with mock.patch.object(self.ui, "_show_main") as show:
+            self.ui._drain()
+            self.ui._drain()
+        show.assert_called_once_with("dashboard")
+
+    def test_icon_waits_for_the_taskbar(self):
+        """No login, a barra de tarefas pode não estar pronta: o ícone é posto assim que ela aceitar."""
+        class Icon:
+            tries, shown = 0, False
+
+            @property
+            def visible(self):
+                return self.shown
+
+            @visible.setter
+            def visible(self, value):
+                self.tries += 1
+                if self.tries < 3:
+                    raise OSError("sem barra de tarefas")
+                self.shown = value
+        icon = Icon()
+        with mock.patch("gr7_presence.tray.ICON_WAIT", 0):
+            self.ui._put_icon(icon)
+        self.assertEqual((icon.visible, icon.tries), (True, 3))
+
+    def test_window_errors_go_to_the_log(self):
+        """O pythonw não tem terminal: o erro num clique sumia sem deixar rastro."""
+        with self.assertLogs("gr7_presence.tray", "ERROR") as logs:
+            self.ui.root.after(0, lambda: 1 / 0)
+            self.ui.root.update()
+        self.assertIn("ZeroDivisionError", logs.output[0])
+
 
 
 class IconRegistrationTest(unittest.TestCase):

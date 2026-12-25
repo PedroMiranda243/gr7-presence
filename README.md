@@ -55,7 +55,7 @@ Precisa de Windows 10 ou 11, do Guitar Rig 7 e do Discord desktop (o Discord no 
 - **Janela do programa.** Painel com o que está no seu perfil agora, Estatísticas, Conquistas e Ajustes, no visual escuro do programa.
 - **Bandeja do sistema.** Ponto verde quando está no Discord, cinza quando está esperando. Menu curto: abrir a janela, pausar por 1 hora ou até você voltar, e atualizar quando sai versão nova.
 - **Ícone próprio.** Um pedal vermelho na bandeja, na barra de tarefas e nos atalhos, diferente do ícone do Guitar Rig 7 para não confundir os dois abertos ao mesmo tempo.
-- **Robusto.** Se o Discord fechar, ele reconecta sozinho. Um arquivo corrompido não derruba nada, e só uma cópia do programa roda por vez.
+- **Robusto.** Se o Discord fechar, ele reconecta sozinho. Um arquivo corrompido não derruba nada, e só uma cópia do programa roda por vez: abrir de novo pelo atalho mostra a janela da que já está aberta.
 
 ## A janela do programa
 

@@ -49,6 +49,11 @@ class LiveStateTest(unittest.TestCase):
     def test_missing_file(self):
         self.assertEqual(self.app._recall_live(self.target), (None, False))
 
+    def test_strange_file(self):
+        for text in ("[]", "null", '{"pid": 20744, "started_at": null}', "{estragado"):
+            self.app.live_state_path.write_text(text, encoding="utf-8")
+            self.assertEqual(self.app._recall_live(self.target), (None, False), text)
+
 
 class FakeLive:
     def __init__(self, readings):
@@ -315,6 +320,70 @@ class DashboardStateTest(unittest.TestCase):
         self.app._check_minimized(self.target, None)
         self.assertEqual(self.notes, [])
         self.assertEqual(self.app.screen, "minimized")
+
+    def loop_with_guitar_rig(self) -> FakeIpc:
+        """O Guitar Rig aberto num preset e o Discord ligado, com o primeiro cartão já no perfil."""
+        self.app.ipc = FakeIpc()
+        self.app.ipc.client_id = DEFAULTS["client_id"]
+        self.app._current_state = lambda target: (PresetInfo(name="Clean Cristalino", amp="Jump"), [], None)
+        self.app._version = lambda exe: None
+        self.app.detector.find = lambda: self.target
+        self.app.tick()
+        self.assertEqual(self.app.ipc.sent[-1]["details"], "🎸 Clean Cristalino")
+        return self.app.ipc
+
+    def test_pause_takes_the_card_off_the_profile(self):
+        """Até a 1.6.0, pausar só parava de atualizar: o último cartão ficava no perfil."""
+        ipc = self.loop_with_guitar_rig()
+        self.app.set_paused(True)
+        self.app.tick()
+        self.assertIsNone(ipc.sent[-1])
+        self.app.tick()
+        self.assertEqual(ipc.sent.count(None), 1)
+        self.app.set_paused(False)
+        self.app.tick()
+        self.assertEqual(ipc.sent[-1]["details"], "🎸 Clean Cristalino")
+
+    def test_option_changed_and_guitar_rig_closed_together(self):
+        """Mudar uma opção pede o reenvio do cartão; se o Guitar Rig fecha na mesma volta, ele sai do perfil."""
+        ipc = self.loop_with_guitar_rig()
+        self.app.config.reload_if_changed = lambda: True
+        self.app.detector.find = lambda: None
+        self.app.tick()
+        self.assertIsNone(ipc.sent[-1])
+
+    def test_disk_error_does_not_stop_discord(self):
+        ipc = self.loop_with_guitar_rig()
+        self.app.stats.current["seconds"] = 600.0
+        self.app.stats._last_save = self.app._last_sent = 0
+        with mock.patch("gr7_presence.files.os.replace", side_effect=OSError("disco cheio")):
+            self.app.tick()
+            self.assertEqual(len(ipc.sent), 2)
+            self.app.detector.find = lambda: None
+            self.app.tick()
+        self.assertIsNone(ipc.sent[-1])
+        self.assertEqual(len(self.app.stats.sessions), 1)
+
+    def test_discord_is_known_before_guitar_rig_opens(self):
+        """O Painel dizia "Discord: fechado" com ele aberto, até o Guitar Rig abrir pela primeira vez."""
+        for paused, target in ((False, None), (True, self.target)):
+            self.app.ipc, self.app._last_connect_try, self.app.paused = None, 0.0, paused
+            self.app._current_state = lambda target: (None, [], None)
+            self.app.detector.find = lambda: target
+            ipc = FakeIpc()
+            ipc.connect = mock.Mock()
+            with mock.patch("gr7_presence.app.DiscordIPC", return_value=ipc):
+                self.app.tick()
+            self.assertTrue(self.app.discord_connected)
+            self.assertEqual(self.app.status_text, self.app.t("tray_paused" if paused else "tray_waiting"))
+            self.assertEqual(ipc.sent, [])
+
+    def test_closed_discord_is_logged_once(self):
+        with self.assertLogs("gr7_presence.app", "INFO") as logs:
+            for _ in range(3):
+                self.app._last_connect_try = 0.0
+                self.assertFalse(self.app._connect())
+        self.assertEqual(len(logs.output), 1)
 
     def test_pause_for_an_hour_ends_by_itself(self):
         self.app.set_paused(True, 3600)

@@ -158,7 +158,10 @@ class DiscordIPC:
                 raise OSError("tempo esgotado esperando o Discord")
             time.sleep(0.02)
         op, length = struct.unpack("<II", self._read_exact(8))
-        data = json.loads(self._read_exact(length).decode("utf-8")) if length else {}
+        try:
+            data = json.loads(self._read_exact(length).decode("utf-8")) if length else {}
+        except ValueError as exc:            # fora de sincronia: só uma conexão nova resolve
+            raise OSError(f"resposta ilegível do Discord: {exc}") from exc
         if op == OP_PING:
             self._send(OP_PONG, data)
             return self._recv(max(0.1, deadline - time.monotonic()))

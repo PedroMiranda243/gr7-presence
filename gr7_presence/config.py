@@ -9,8 +9,10 @@ from __future__ import annotations
 import copy
 import json
 import logging
-import os
+import threading
 from pathlib import Path
+
+from . import files
 
 log = logging.getLogger(__name__)
 
@@ -89,13 +91,35 @@ DEFAULTS: dict = {
 }
 
 
+def _fit(key: str, default, value):
+    """O valor do config.json, se for do tipo que a opção espera; senão, o padrão. O arquivo pode ter sido
+    editado à mão, e um tipo trocado faria cada volta do loop dar erro: o perfil parava de funcionar."""
+    if isinstance(default, dict):
+        if isinstance(value, dict):
+            return _merge(default, value)
+    elif isinstance(default, list):
+        if value is None or isinstance(value, list):
+            return [item for item in value or [] if isinstance(item, dict)]
+    elif isinstance(default, bool):
+        if value is None or isinstance(value, (bool, int, float)):
+            return bool(value)
+    elif isinstance(default, int):
+        try:
+            if not isinstance(value, (dict, list)):
+                int(value or 0)
+                return value
+        except (TypeError, ValueError, OverflowError):
+            pass
+    elif value is None or (isinstance(value, (str, int)) and not isinstance(value, bool)):
+        return "" if value is None else str(value)
+    log.warning("config.json: %s não pode ser %r; valendo o padrão", key, value)
+    return copy.deepcopy(default)
+
+
 def _merge(base: dict, override: dict) -> dict:
     out = copy.deepcopy(base)
     for key, value in override.items():
-        if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = _merge(out[key], value)
-        else:
-            out[key] = value
+        out[key] = _fit(key, out[key], value) if key in out else value
     return out
 
 
@@ -118,9 +142,14 @@ def whole(config, key: str, top: int) -> int:
 
 
 class Config:
+    """As opções. A janela muda, o loop relê e a restauração troca tudo, cada um na sua thread: a trava
+    impede uma releitura de desfazer a opção que a pessoa acabou de mudar."""
+
     def __init__(self, path: Path = CONFIG_PATH):
         self.path = Path(path)
+        self._lock = threading.RLock()
         self._mtime: float | None = None
+        self._changed = False            # a janela mudou algo que o loop ainda não reaplicou
         self.data: dict = copy.deepcopy(DEFAULTS)
         self.load()
 
@@ -131,61 +160,88 @@ class Config:
         return self.data.get(key, default)
 
     def load(self) -> None:
-        if not self.path.exists():
-            self.save()
-            return
-        try:
-            user = json.loads(self.path.read_text(encoding="utf-8-sig"))
-            if not isinstance(user, dict):
-                raise ValueError("o arquivo precisa ser um objeto JSON")
-            obsolete = [k for k in user if k not in DEFAULTS]
-            for key in obsolete:   # opções de versões antigas
-                user.pop(key)
-            self.data = _merge(DEFAULTS, user)
-            if obsolete:
-                self.save()
-        except (OSError, ValueError) as exc:
-            log.error("config.json inválido (%s); mantendo a configuração anterior", exc)
-        self._mtime = self._stat()
+        with self._lock:
+            mtime = self._stat()
+            if mtime is None:
+                self._try_save()
+                return
+            try:
+                text = files.read_text(self.path)
+            except UnicodeDecodeError:
+                text = ""                # nem texto é: cai no mesmo caso do arquivo com erro
+            except OSError as exc:       # preso por outro programa: tenta de novo na próxima volta
+                log.warning("Não consegui ler o config.json agora: %s", exc)
+                return
+            self._mtime = mtime
+            try:
+                user = json.loads(text)
+                if not isinstance(user, dict):
+                    raise ValueError("o arquivo precisa ser um objeto JSON")
+            except ValueError as exc:
+                # Uma vírgula a mais, quase sempre. A próxima opção mudada na janela grava por cima, então
+                # o que a pessoa escreveu fica guardado ao lado.
+                log.error("config.json inválido (%s); mantendo a configuração anterior e guardando cópia em %s",
+                          exc, files.copy_aside(self.path))
+                return
+            known = {k: v for k, v in user.items() if k in DEFAULTS}
+            self.data = _merge(DEFAULTS, known)
+            if len(known) < len(user):   # opções de versões antigas
+                self._try_save()
 
     def save(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.path)
-        self._mtime = self._stat()
+        with self._lock:
+            files.write_text(self.path, json.dumps(self.data, indent=2, ensure_ascii=False))
+            self._mtime = self._stat()
+
+    def _try_save(self) -> bool:
+        try:
+            self.save()
+            return True
+        except OSError as exc:
+            log.warning("Não consegui gravar o config.json (%s); as opções valem até fechar o programa", exc)
+            return False
 
     def set(self, key: str, value) -> None:
-        self.data[key] = value
-        self.save()
+        with self._lock:
+            self._reload()
+            self.data = {**self.data, key: value}
+            self._try_save()
 
     def update(self, key: str, value) -> None:
-        """Muda uma opção pela janela de Ajustes. Grava e faz o loop recarregar o arquivo na próxima
-        volta, como se a pessoa tivesse editado o config.json: assim ele reaplica o idioma, a detecção
-        de DAWs e reenvia o cartão."""
-        self.data[key] = value
-        self.save()
-        self._mtime = None
+        """Muda uma opção pela janela de Ajustes e avisa o loop, como se a pessoa tivesse editado o
+        config.json: assim ele reaplica o idioma, a detecção de DAWs e reenvia o cartão."""
+        with self._lock:
+            self.set(key, value)
+            self._changed = True
 
     def replace(self, data: dict, keep: tuple[str, ...] = ()) -> None:
         """Troca as opções pelas de uma cópia de segurança, menos as de `keep`, que ficam como estão."""
-        before = self.data
-        now = {key: self[key] for key in keep}
-        self.data = _merge(DEFAULTS, {k: v for k, v in data.items() if k in DEFAULTS}) | now
-        try:
-            self.save()
-        except OSError:
-            self.data = before
-            raise
-        self._mtime = None
+        with self._lock:
+            before = self.data
+            now = {key: self[key] for key in keep}
+            self.data = _merge(DEFAULTS, {k: v for k, v in data.items() if k in DEFAULTS}) | now
+            try:
+                self.save()
+            except OSError:
+                self.data = before
+                raise
+            self._changed = True
+
+    def _reload(self) -> bool:
+        """Relê o arquivo se ele mudou no disco (editado à mão)."""
+        mtime = self._stat()
+        if mtime is None or mtime == self._mtime:
+            return False
+        self.load()
+        log.info("config.json recarregado")
+        return True
 
     def reload_if_changed(self) -> bool:
-        mtime = self._stat()
-        if mtime is not None and mtime != self._mtime:
-            self.load()
-            log.info("config.json recarregado")
-            return True
-        return False
+        """O loop chama a cada volta: True se há opção nova para reaplicar."""
+        with self._lock:
+            on_disk = self._reload()
+            changed, self._changed = self._changed, False
+            return on_disk or changed
 
     def _stat(self) -> float | None:
         try:

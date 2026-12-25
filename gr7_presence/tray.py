@@ -11,9 +11,11 @@ from __future__ import annotations
 import logging
 import queue
 import threading
+import time
 import tkinter as tk
 from datetime import date
 from pathlib import Path
+from typing import Callable
 
 import pystray
 
@@ -30,12 +32,17 @@ from .welcome_page import WelcomePage
 
 log = logging.getLogger(__name__)
 
+ICON_TRIES, ICON_WAIT = 60, 2.0     # 2 minutos para a barra de tarefas ficar pronta
+
 
 class TrayUI:
-    def __init__(self, app):
+    def __init__(self, app, asked_to_show: Callable[[], bool] = lambda: False):
         self.app = app
+        self.asked_to_show = asked_to_show        # a pessoa abriu o programa de novo pelo atalho
         self.root = tk.Tk()
         self.root.withdraw()
+        # O padrão do Tk é escrever o erro no terminal, que o pythonw não tem: o defeito sumia sem registro.
+        self.root.report_callback_exception = lambda *exc: log.error("Erro na janela", exc_info=exc)
         self.root.title("GR7 Presence")
         try:
             self.root.iconbitmap(default=str(app_icon.ICO))   # vale para todas as janelas do programa
@@ -86,40 +93,56 @@ class TrayUI:
 
     # ---- thread principal ----------------------------------------------------------------
     def _drain(self) -> None:
-        try:
-            while True:
+        """Lê a fila. Um pedido que dá erro (o Explorer reiniciando recusa a troca do ícone, por exemplo) vai
+        para o log, e os outros seguem: se a leitura parasse, nem o "Sair" do menu funcionaria mais."""
+        while True:
+            try:
                 msg = self._queue.get_nowait()
-                if msg[0] == "status":
-                    _, text, active = msg
-                    self.icon.icon = self._images[bool(active)]
-                    self.icon.title = f"GR7 Presence · {text}"[:127]
-                    self.icon.update_menu()
-                elif msg[0] == "update":
-                    version = msg[1].version
-                    self.icon.update_menu()
-                    self._notify(self.t("update_title", version=version), self.t("update_body", version=version))
-                    if self._main_window and self._main_window.alive:
-                        self._main_window.render_rail()   # o item da versão nova aparece no pé da barra
-                elif msg[0] == "open":
-                    self._show_main(msg[1])
-                elif msg[0] == "update_progress":
-                    if self._update_page:
-                        self._update_page.set_progress(msg[1], msg[2])
-                elif msg[0] == "update_ready":
-                    self._hand_over_to_updater(msg[1], msg[2])
-                elif msg[0] == "update_error":
-                    if self._update_page:
-                        self._update_page.show_error(msg[1])
-                elif msg[0] == "note":
-                    self._notify(msg[1], msg[2])
-                elif msg[0] == "quit":
-                    self.icon.stop()
-                    self.root.quit()
+            except queue.Empty:
+                break
+            try:
+                if self._handle(msg):
                     return
-        except queue.Empty:
-            pass
-        self._flush_notes()
+            except Exception:
+                log.exception("Falha ao tratar %r", msg[0])
+        try:
+            if self.asked_to_show():
+                self._show_main("dashboard")
+            self._flush_notes()
+        except Exception:
+            log.exception("Falha na bandeja")
         self.root.after(250, self._drain)
+
+    def _handle(self, msg: tuple) -> bool:
+        """Trata um pedido da fila; True quando é para sair."""
+        if msg[0] == "status":
+            _, text, active = msg
+            self.icon.icon = self._images[bool(active)]
+            self.icon.title = f"GR7 Presence · {text}"[:127]
+            self.icon.update_menu()
+        elif msg[0] == "update":
+            version = msg[1].version
+            self.icon.update_menu()
+            self._notify(self.t("update_title", version=version), self.t("update_body", version=version))
+            if self._main_window and self._main_window.alive:
+                self._main_window.render_rail()   # o item da versão nova aparece no pé da barra
+        elif msg[0] == "open":
+            self._show_main(msg[1])
+        elif msg[0] == "update_progress":
+            if self._update_page:
+                self._update_page.set_progress(msg[1], msg[2])
+        elif msg[0] == "update_ready":
+            self._hand_over_to_updater(msg[1], msg[2])
+        elif msg[0] == "update_error":
+            if self._update_page:
+                self._update_page.show_error(self.t(msg[1]))
+        elif msg[0] == "note":
+            self._notify(msg[1], msg[2])
+        elif msg[0] == "quit":
+            self.root.quit()
+            self.icon.stop()
+            return True
+        return False
 
     def _notify(self, title: str, body: str) -> None:
         self._notes.append((title, body))
@@ -145,8 +168,9 @@ class TrayUI:
         if self._main_window and self._main_window.alive:
             self._main_window.show(page)
             return
-        self._update_page = UpdatePage(lambda: self.app.updates.available, __version__, on_confirm=self._download,
-                                       on_later=lambda: self._main_window and self._main_window.show("dashboard"))
+        if self._update_page is None:    # uma só: fechar a janela no meio do download não pode esquecer dele
+            self._update_page = UpdatePage(lambda: self.app.updates.available, __version__, on_confirm=self._download,
+                                           on_later=lambda: self._main_window and self._main_window.show("dashboard"))
         today = self.app.stats.today   # o dia de prática: de madrugada, ainda é ontem
         pages = [DashboardPage(self.app, today=today),
                  StatsPage(self.app.stats, lambda: self.app.config["daily_goal_minutes"], today=today,
@@ -187,7 +211,11 @@ class TrayUI:
                 path = updates.download(release, progress=lambda done, total: self._queue.put(("update_progress", done, total)))
             except updates.UpdateError as exc:
                 log.warning("Atualização não baixada: %s", exc)
-                self._queue.put(("update_error", str(exc)))
+                self._queue.put(("update_error", exc.key))
+                return
+            except Exception:      # sem isto, a página ficaria em "Baixando" para sempre
+                log.exception("Falha ao baixar a atualização")
+                self._queue.put(("update_error", "update_err_other"))
                 return
             self._queue.put(("update_ready", path, release))
         threading.Thread(target=run, name="download", daemon=True).start()
@@ -198,10 +226,10 @@ class TrayUI:
             self._update_page.set_ready()
         try:
             updates.start_updater(path, release)
-        except OSError as exc:
+        except OSError:
             log.exception("Não consegui iniciar o atualizador")
             if self._update_page:
-                self._update_page.show_error(str(exc))
+                self._update_page.show_error(self.t("update_err_other"))
             return
         self.root.after(1200, lambda: self._queue.put(("quit",)))   # dá tempo de ver "Conferido"
 
@@ -216,8 +244,20 @@ class TrayUI:
             body = self.t("update_rollback_body", version=result.get("de"), error=result.get("erro") or "?")
         self._notify(title, body)
 
+    def _put_icon(self, icon) -> None:
+        """Põe o ícone na bandeja (numa thread do pystray). Junto com o Windows, a barra de tarefas pode não
+        estar pronta, e o pystray desiste na primeira recusa: o programa ficava rodando sem ícone nenhum."""
+        for left in range(ICON_TRIES, 0, -1):
+            try:
+                icon.visible = True
+                return
+            except Exception as exc:
+                log.log(logging.INFO if left == ICON_TRIES else logging.DEBUG, "A bandeja ainda não aceitou o ícone: %s", exc)
+                time.sleep(ICON_WAIT)
+        log.error("Não consegui pôr o ícone na bandeja")
+
     def run(self) -> None:
-        self.icon.run_detached()
+        self.icon.run_detached(setup=self._put_icon)
         self.root.after(250, self._drain)
         self.root.after(1000, self._announce_last_update)
         self.root.after(1500, self._show_welcome)

@@ -7,8 +7,11 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
+from PIL import Image
+
+from gr7_presence import ui_kit as K
 from gr7_presence.achievements import AchievementTracker
-from gr7_presence.config import Config
+from gr7_presence.config import DEFAULTS, Config
 from gr7_presence.detector import Target
 from gr7_presence.gr7_state import PresetInfo
 from gr7_presence.i18n import Translator
@@ -240,6 +243,68 @@ class SettingsWindowTest(unittest.TestCase):
         self.assertIsNotNone(win._menu)
         win.close_menu()
         self.assertIsNone(win._menu)
+
+    def window(self, lang=lambda: "pt"):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        config = Config(Path(tmp.name) / "c.json")
+        page = SettingsPage(config, Stats(Path(tmp.name) / "s.json"), None, lambda: None, autostart=FakeAutostart(),
+                            open_path=lambda _p: None)
+        win = MainWindow(root, [page], lambda: Translator(lang()), lambda: None)
+        self.addCleanup(lambda: win.alive and win.close())
+        root.update()
+        win.render_page()
+        return win, config
+
+    def test_the_standard_button_follows_the_language(self):
+        """Em inglês, o botão que vem no programa continuava em português no perfil."""
+        win, config = self.window()
+        self.assertEqual(config["buttons"][0]["label"], Translator("pt")("button_default"))
+        win.page._set_language("en")
+        self.assertEqual((config["language"], config["buttons"][0]["label"]), ("en", "Discover Guitar Rig 7"))
+        win.page._set_language("pt")
+        self.assertEqual(config["buttons"], DEFAULTS["buttons"])
+        config.update("buttons", [{"label": "Minha banda", "url": "https://exemplo.com"}])
+        win.page._set_language("en")
+        self.assertEqual(config["buttons"][0]["label"], "Minha banda")
+
+    def test_leaving_the_settings_draws_at_the_full_width(self):
+        """Sem o painel da direita, a página nova é mais larga. O primeiro desenho saía na largura antiga, com o
+        texto do Painel por cima do cartão, e só depois se arrumava."""
+        win, _config = self.window()
+        widths = []
+
+        def render(width, scale, _t):
+            widths.append(width)
+            return K.Rendered(Image.new("RGB", (round(width * scale), 10)), 10, [])
+
+        win.by_key["stats"] = mock.Mock(key="stats", side_width=0, refresh_ms=1000, render=render)
+        win.show("stats")
+        self.assertAlmostEqual(widths[0] * win.scale, win.win.winfo_width() - win.rail.winfo_width(), delta=2)
+
+    def test_closing_right_after_typing_keeps_the_text(self):
+        """O texto dos botões espera a pessoa parar de digitar; fechar a janela antes disso o perdia."""
+        win, config = self.window()
+        win._entries["btn1_label"]._focus_in(None)
+        win._entries["btn1_label"].var.set("Meu canal")
+        win.close()
+        self.assertEqual(config["buttons"][1]["label"], "Meu canal")
+
+    def test_fields_follow_the_options(self):
+        """Restaurar uma cópia ou editar o config.json muda os campos; trocar o idioma, o texto de exemplo."""
+        lang = ["pt"]
+        win, config = self.window(lambda: lang[0])
+        config.update("buttons", [{"label": "", "url": "https://exemplo.com"}, {"label": "Site", "url": ""}])
+        lang[0] = "en"
+        win.render_page()
+        first, second = win._entries["btn0_label"], win._entries["btn1_label"]
+        self.assertEqual((first.showing_placeholder, first.var.get()), (True, Translator("en")("set_button_placeholder")))
+        self.assertEqual((second.showing_placeholder, second.var.get()), (False, "Site"))
+        self.assertEqual(config["buttons"][1], {"label": "Site", "url": ""})      # desenhar não grava nada
+        self.assertIsNone(win.page._buttons)
 
 
 if __name__ == "__main__":

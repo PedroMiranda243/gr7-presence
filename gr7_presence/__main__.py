@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import logging
 import sys
@@ -44,7 +45,30 @@ def _preview(config: Config) -> int:
     return 0
 
 
+def _tell_fatal(exc: BaseException) -> None:
+    """O programa não conseguiu abrir. Sem terminal (pythonw), só uma mensagem na tela conta para a pessoa."""
+    from .i18n import Translator
+    try:
+        language = Config().data["language"]
+    except Exception:
+        language = "pt"
+    t = Translator(language)
+    ctypes.windll.user32.MessageBoxW(None, t("fatal_body", error=f"{type(exc).__name__}: {exc}", path=LOG_PATH),
+                                     "GR7 Presence", 0x10)     # ícone de erro
+
+
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except Exception as exc:
+        logging.getLogger(__name__).exception("O GR7 Presence não conseguiu abrir")
+        if sys.stdout is None:
+            _tell_fatal(exc)
+            return 1
+        raise
+
+
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gr7_presence", description="Discord Rich Presence para o Guitar Rig 7")
     parser.add_argument("--console", action="store_true", help="roda sem bandeja, com log no terminal")
     parser.add_argument("--debug", action="store_true", help="log detalhado")
@@ -60,7 +84,12 @@ def main(argv: list[str] | None = None) -> int:
     from .migrate import migrate
     set_dpi_aware()
     set_app_id()   # antes de qualquer janela: senão a barra de tarefas mostra o ícone do Python
-    migrate()
+    threading.excepthook = lambda args: logging.getLogger(__name__).error(
+        "Erro na thread %s", args.thread.name if args.thread else "?", exc_info=args[:3])
+    try:
+        migrate()
+    except Exception:      # dados de uma versão antiga em mau estado não podem impedir de abrir
+        logging.getLogger(__name__).exception("Não trouxe os dados antigos")
     config = Config()
 
     if args.preview:
@@ -74,7 +103,8 @@ def main(argv: list[str] | None = None) -> int:
     from .single_instance import SingleInstance
     lock = SingleInstance("GR7PresenceSingleInstance")
     if not lock.acquired:
-        logging.getLogger(__name__).info("Já existe uma cópia rodando; saindo")
+        logging.getLogger(__name__).info("Já existe uma cópia rodando; mostrando a janela dela")
+        lock.ask_to_show()
         return 0
 
     from .app import PresenceApp
@@ -90,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     from .tray import TrayUI
-    ui = TrayUI(app)           # antes do loop: os avisos do loop (versão nova, status) já têm para onde ir
+    ui = TrayUI(app, lock.asked_to_show)   # antes do loop: os avisos do loop (versão nova, status) já têm para onde ir
     worker = threading.Thread(target=app.run, name="presence", daemon=True)
     worker.start()
     ui.run()                   # bloqueia até "Sair"

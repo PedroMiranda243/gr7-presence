@@ -29,6 +29,7 @@ STATS, ACHIEVEMENTS, CONFIG = "stats.json", "conquistas.json", "config.json"
 FILES = (STATS, ACHIEVEMENTS, CONFIG)
 KEEP_LAST = 14
 KEEP_MONTHS = 12
+RETRY_SECONDS = 10 * 60
 MAX_BYTES = 50 * 1024 * 1024      # décadas de prática cabem com folga; mais que isso não é uma cópia nossa
 # Só mexe em arquivo com este nome: a segunda pasta é da pessoa e pode ter outras coisas.
 NAME = re.compile(r"^gr7-copia-(\d{4}-\d{2}-\d{2}-\d{6})\.zip$")
@@ -91,6 +92,7 @@ class Backups:
         self.problem: str | None = None         # da segunda pasta: "missing" (não achei) ou "write" (não gravou)
         self._extra_copies: list[Copy] = []
         self._day = None                        # o dia em que a cópia automática já foi conferida
+        self._retry_at = 0.0                    # depois de uma falha, quando tentar de novo
         self._lock = threading.RLock()          # uma cópia por vez
         self._sync_lock = threading.Lock()      # e uma visita à segunda pasta por vez
 
@@ -159,14 +161,16 @@ class Backups:
             return copy
 
     def run_if_due(self) -> None:
-        """O loop chama a cada passo; a cópia é conferida uma vez por dia e ao abrir o programa."""
+        """O loop chama a cada passo; a cópia é conferida uma vez por dia e ao abrir o programa. Se ela falha
+        (um arquivo preso, o disco cheio), tenta de novo dali a pouco: um dia sem cópia é o dia em que falta."""
         today = datetime.fromtimestamp(self.now()).date()
-        if self._day == today:
+        if self._day == today or self.now() < self._retry_at:
             return
-        self._day = today
         last = next(iter(self._local()), None)
         if last is None or last.when.date() != today:
+            self._retry_at = self.now() + RETRY_SECONDS
             self.make()
+        self._day, self._retry_at = today, 0.0
         self.sync_in_background()
 
     @staticmethod

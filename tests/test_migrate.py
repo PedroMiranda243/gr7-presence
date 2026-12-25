@@ -25,10 +25,10 @@ class MigrateTest(unittest.TestCase):
     def test_merges_both_copies(self):
         write(self.real / "config.json", {"client_id": "", "language": "pt"})
         write(self.private / "config.json", {"client_id": "123", "language": "pt", "rotate_seconds": 30})
-        write(self.real / "stats.json", {"sessions": [{"start": 300.0, "mode": "standalone", "seconds": 400}]})
+        write(self.real / "stats.json", {"sessions": [{"start": 1_700_000_300.0, "mode": "standalone", "seconds": 400}]})
         write(self.private / "stats.json", {"sessions": [
-            {"start": 100.0, "mode": "standalone", "seconds": 1479},
-            {"start": 300.0, "mode": "standalone", "seconds": 120},   # mesma sessão, versão menor
+            {"start": 1_700_000_100.0, "mode": "standalone", "seconds": 1479},
+            {"start": 1_700_000_300.0, "mode": "standalone", "seconds": 120},   # mesma sessão, versão menor
         ]})
         write(self.private / "live_state.json", {"preset": "Chorus Bass"})
 
@@ -37,7 +37,7 @@ class MigrateTest(unittest.TestCase):
         self.assertEqual(cfg["client_id"], "123")          # a config que tem o ID
         self.assertEqual(cfg["rotate_seconds"], 30)
         sessions = json.loads((self.new / "stats.json").read_text(encoding="utf-8"))["sessions"]
-        self.assertEqual([(s["start"], s["seconds"]) for s in sessions], [(100.0, 1479), (300.0, 400)])
+        self.assertEqual([(s["start"], s["seconds"]) for s in sessions], [(1_700_000_100.0, 1479), (1_700_000_300.0, 400)])
         self.assertTrue((self.new / "live_state.json").exists())
 
     def test_runs_only_once(self):

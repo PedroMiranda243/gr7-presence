@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import threading
 import time as _time
 from collections import Counter, defaultdict
@@ -24,6 +23,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Callable, Iterable
 
+from . import files
 from .stats import (MIN_SESSION_SECONDS, STREAK_DAY_SECONDS, day_totals, practice_date, practice_days,
                     week_start)
 
@@ -523,24 +523,24 @@ class AchievementTracker:
         self._results: list[Result] = []
         self._last_check: float | None = None
         self._fresh = True
+        self._unread = False       # o arquivo existe, mas ainda não deu para ler
         self._load()
 
     # ---- arquivo ----
     def _load(self) -> None:
+        self._unread = False
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            self._adopt(data)
-        except FileNotFoundError:
-            self._fresh = True
-        except (OSError, ValueError, AttributeError, TypeError) as exc:
-            # Arquivo estragado: guarda uma cópia e recomeça em silêncio, como na primeira vez.
-            backup = self.path.with_suffix(f".corrompido-{int(_time.time())}.json")
-            log.error("conquistas.json ilegível (%s); guardando cópia em %s", exc, backup)
             try:
-                os.replace(self.path, backup)
-            except OSError:
-                pass
-            self._unlocked, self._unseen, self._card, self._fresh = {}, [], None, True
+                self._adopt(json.loads(files.read_text(self.path)))
+            except FileNotFoundError:
+                self._fresh = True
+            except (ValueError, AttributeError, TypeError) as exc:
+                # Arquivo estragado: guarda uma cópia e recomeça em silêncio, como na primeira vez.
+                log.error("conquistas.json ilegível (%s); guardado como %s", exc, files.move_aside(self.path))
+                self._unlocked, self._unseen, self._card, self._fresh = {}, [], None, True
+        except OSError as exc:      # preso por outro programa: nada é contado nem gravado até dar para ler
+            log.warning("Não consegui ler o conquistas.json agora: %s", exc)
+            self._unread = True
 
     def _adopt(self, data: dict) -> None:
         """Assume o conteúdo de um `conquistas.json`, só com as marcas que existem no catálogo."""
@@ -558,6 +558,7 @@ class AchievementTracker:
             with self._lock:
                 self._adopt(data)
                 self._results, self._last_check = [], None
+            self._unread = False
             self._save()
 
     def _save(self) -> None:
@@ -566,10 +567,7 @@ class AchievementTracker:
                 payload = {"version": 1, "unlocked": dict(self._unlocked), "unseen": list(self._unseen),
                            "card": dict(self._card) if self._card else None}
             try:
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                tmp = self.path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-                os.replace(tmp, self.path)
+                files.write_text(self.path, json.dumps(payload, ensure_ascii=False, indent=1))
             except OSError as exc:
                 log.warning("Não consegui gravar as conquistas: %s", exc)
 
@@ -599,6 +597,10 @@ class AchievementTracker:
             return self._check(today)
 
     def _check(self, today: date | None) -> list[Unlock]:
+        if self._unread:
+            self._load()
+            if self._unread:
+                return []
         facts = self._facts(today)
         now = self.now()
         with self._lock:

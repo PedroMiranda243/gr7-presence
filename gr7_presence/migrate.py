@@ -13,6 +13,7 @@ import shutil
 from pathlib import Path
 
 from .config import DATA_DIR
+from .stats import clean_session
 
 log = logging.getLogger(__name__)
 
@@ -64,10 +65,11 @@ def migrate(data_dir: Path = DATA_DIR, sources: list[Path] | None = None) -> boo
     for d in sources:
         data = _read_json(d / "stats.json")
         for s in (data or {}).get("sessions", []) if isinstance(data, dict) else []:
-            if not isinstance(s, dict):
+            s = clean_session(s)
+            if s is None:
                 continue
-            key = (round(float(s.get("start", 0)), 1), s.get("mode"))
-            if key not in sessions or s.get("seconds", 0) > sessions[key].get("seconds", 0):
+            key = (round(s["start"], 1), s.get("mode"))
+            if key not in sessions or s["seconds"] > sessions[key]["seconds"]:
                 sessions[key] = s
     if sessions:
         payload = {"version": 1, "sessions": sorted(sessions.values(), key=lambda s: s.get("start", 0))}
