@@ -9,7 +9,16 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 
 ## [Não lançado]
 
+## [1.6.1] - 2026-12-25
+
 Uma revisão do programa inteiro, da instalação à atualização. Nenhuma tela mudou de lugar.
+
+### Como atualizar
+- **Da 1.1.0 em diante:** botão direito no ícone da bandeja › **⬆️ Atualizar para a versão 1.6.1** ›
+  **Atualizar agora**.
+- **Da 1.0.0 ou de antes:** à mão. Botão direito na bandeja › **Sair**, extraia o zip **na mesma
+  pasta**, substituindo os arquivos, e rode o `instalar.bat`.
+- Suas estatísticas e opções continuam guardadas na pasta `dados`, que a atualização não toca.
 
 ### Correções
 - **Pausar tira mesmo o cartão do seu perfil.** Antes, o último cartão continuava lá durante a pausa.
@@ -27,7 +36,7 @@ Uma revisão do programa inteiro, da instalação à atualização. Nenhuma tela
 - **A atualização não esquece o download** se você fechar a janela no meio, não fica presa em "Baixando" e
   explica os erros com palavras simples.
 - **Os Ajustes guardam o que você acabou de digitar** nos botões do perfil, mesmo fechando a janela em seguida.
-  Mudar uma opção também não se desfaz mais sozinho, o que podia acontecer de vez em quando.
+  Uma opção mudada também não se desfaz mais sozinha, o que podia acontecer de vez em quando.
 - **Um erro ao editar o `config.json` à mão não estraga mais nada.** Uma opção escrita errado volta ao padrão, e
   o que você escreveu fica guardado ao lado, em `config.corrompido-<número>.json`.
 - **O Painel diz a verdade sobre o Discord** quando o Guitar Rig está fechado: ele podia aparecer como fechado
@@ -303,7 +312,8 @@ Primeira versão publicada no GitHub.
 - O ícone oficial do Guitar Rig deixou de vir no zip, porque é arte da Native Instruments. O
   instalador copia o ícone do Guitar Rig instalado no seu PC.
 
-[Não lançado]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.6.0...HEAD
+[Não lançado]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.4.4...v1.5.0
 [1.4.4]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.4.3...v1.4.4
