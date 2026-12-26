@@ -18,6 +18,15 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
   - Duas versões da mesma faixa (a normal e a mais lenta, por exemplo) podem ser uma música só.
   - Toca sem faixa? Crie a música em **Nova música** e ligue um preset: sem faixa aberta, o tempo com ele conta para ela.
   - O tempo é com a faixa **aberta**: o programa não sabe se ela está tocando. E só conta a partir do dia em que você ligar.
+  - **Deixar palco pronto.** Em **Editar**, escolha o preset e a backing track da música: um arquivo do seu PC ou o link
+    de um vídeo. Depois, um clique em **Deixar palco pronto** abre o Guitar Rig já com os dois. Com ele aberto, o programa
+    troca o preset e a faixa ali mesmo, sem fechar nada.
+    - Com um arquivo, dá para guardar também a velocidade, o tom e o trecho que repete. Eles entram sozinhos quando o Guitar
+      Rig está fechado. Com ele aberto, o programa avisa o que falta ajustar.
+    - Com um vídeo, ele abre no navegador, e o tempo conta para essa música até você abrir outra ou fechar o Guitar Rig.
+    - O programa pergunta antes de trocar um som que você não salvou, e só mexe no Guitar Rig quando você clica. Antes
+      de abrir, ele guarda uma cópia de como o Guitar Rig estava, em `dados\guitar-rig`.
+    - Funciona no programa Guitar Rig 7, não no plugin dentro de uma DAW.
   - Os nomes ficam só no seu PC, na pasta do programa e nas suas cópias de segurança. Ao desligar, você escolhe se guarda
     ou apaga.
 - **Músicas mais tocadas nas Estatísticas.** Com o repertório ligado, elas aparecem ao lado dos amplificadores, no período
@@ -26,6 +35,10 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
   praticou ou onde parou. Funciona mesmo com o repertório desligado.
 - **As cópias de segurança levam as músicas também.** Uma cópia feita antes desta versão não tem músicas; restaurar uma
   delas deixa as suas como estão.
+
+### Correções
+- O preset não aparece mais entre colchetes, como "[Nome]", logo depois de abrir o Guitar Rig. Acontecia quando ele tinha sido
+  fechado com o som marcado com * (não salvo).
 
 ## [1.6.1] - 2026-12-25
 

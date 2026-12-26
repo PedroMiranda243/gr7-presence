@@ -2,6 +2,7 @@
 import tempfile
 import tkinter as tk
 import unittest
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from unittest import mock
@@ -10,10 +11,14 @@ from gr7_presence.config import Config
 from gr7_presence.gr7_state import PresetInfo
 from gr7_presence.i18n import Translator
 from gr7_presence.main_window import MainWindow
-from gr7_presence.repertoire import READY, Repertoire, Song
+from gr7_presence.preset_library import PresetLibrary
+from gr7_presence.repertoire import READY, REPEAT_PART, Repertoire, Setup, Song
 from gr7_presence.repertoire_page import RepertoirePage, ago
 from gr7_presence.settings_page import SettingsPage
+from gr7_presence.stage import ASKING, DONE, FAILED, RUNNING, Stage, Status
+from gr7_presence.stage_view import find_presets, parse_clock, summary
 from gr7_presence.stats import Stats
+from tests.sinteticos import FUNK, ngrr
 from tests.test_repertoire import MIN, TODAY, session
 
 
@@ -35,7 +40,13 @@ class Page(unittest.TestCase):
         for song in self.songs:
             self.rep.put(song)
         self.state = None
-        self.page = RepertoirePage(self.config, self.stats, self.rep, today=lambda: TODAY, app_state=lambda: self.state)
+        library = PresetLibrary(base / "nada", [base / "presets"])
+        (base / "presets").mkdir()
+        for name in ("Riff Pesado", "Riff de Garagem", "Clean Cristalino", "Solo com Eco"):
+            (base / "presets" / f"{name}.ngrr").write_bytes(ngrr({**FUNK, "name": name}))
+        self.stage = Stage(library, base / "guitar-rig", base / "LastEditBuffer.tle")
+        self.page = RepertoirePage(self.config, self.stats, self.rep, self.stage, today=lambda: TODAY,
+                                   app_state=lambda: self.state)
 
     def playing(self, *tracks, preset="Solto", rack=None):
         self.state = (PresetInfo(name=preset) if preset else None, None, list(tracks), rack)
@@ -51,6 +62,149 @@ class Page(unittest.TestCase):
 
     def song(self, song_id: str) -> Song:
         return next(s for s in self.rep.songs() if s.id == song_id)
+
+
+class StageViewTest(Page):
+    """O botão "Deixar palco pronto" e a parte "Palco" das opções."""
+    FILE = r"D:\Faixas\Valsa.mp3"
+
+    def setUp(self):
+        super().setUp()
+        self.page.host = mock.Mock()
+
+    def field(self, part: str):
+        return next(f for f in self.render().fields if f.key.startswith(f"{part}:"))
+
+    def set_stage(self, song_id="a", **setup):
+        self.rep.put(replace(self.song(song_id), stage=Setup(**setup)))
+
+    def test_choose_everything(self):
+        self.assertNotIn("stage_button:a", self.keys())            # sem nada escolhido não há o que abrir
+        self.click("edit:a")
+        self.field("search").on_change("riff")
+        self.assertEqual([k for k in self.keys() if k.startswith("stage_pick:")], ["stage_pick:Riff de Garagem", "stage_pick:Riff Pesado"])
+        self.click("stage_pick:Riff de Garagem")
+        with mock.patch("gr7_presence.stage_view.filedialog.askopenfilename", return_value="D:/Faixas/Valsa.mp3"):
+            self.click("pick_file")
+        for _ in range(4):
+            self.click("speed:−")
+        self.click("pitch:−")
+        self.click("repeat:part")
+        self.field("start").on_change("1:05")
+        self.field("end").on_change("1:3")                          # ainda digitando
+        self.field("end").on_change("1:30")
+        self.click("save")
+        song = self.song("a")
+        self.assertEqual(song.stage, Setup("Riff de Garagem", self.FILE, "", 80, -1, REPEAT_PART, 65.0, 90.0))
+        self.assertEqual(song.presets, ("Riff Pesado", "Riff de Garagem"))      # contam tempo para ela
+        self.assertEqual(song.tracks, ("Estrada de Terra", "Valsa"))
+        self.assertEqual(Repertoire(self.rep.path).songs()[0].stage, song.stage)
+        self.assertIn("stage_button:a", self.keys())
+
+    def test_the_file_of_another_song_stays_with_it(self):
+        self.rep.put(replace(self.song("b"), tracks=("Valsa",)))
+        self.click("edit:a")
+        self.page.stage_view.set_file(self.song("a"), self.FILE)
+        self.assertEqual((self.song("a").stage.file, self.song("a").tracks, self.song("b").tracks),
+                         (self.FILE, ("Estrada de Terra",), ("Valsa",)))
+
+    def test_new_song_from_the_file(self):
+        self.click("new")
+        self.page.stage_view.set_file(self.page.find(self.page.open_id), self.FILE)
+        self.assertNotIn(f"stage_button:{self.page.open_id}", self.keys())       # só depois de guardada
+        self.click("save")
+        self.assertIn(("Valsa", self.FILE), [(s.name, s.stage.file) for s in self.rep.songs()])
+
+    def test_video(self):
+        self.click("edit:b")
+        self.field("link").on_change("youtube")
+        self.assertEqual((self.song("b").stage, self.field("link").value), (Setup(), "youtube"))
+        self.field("link").on_change(" https://www.youtube.com/watch?v=exemplo ")
+        self.assertEqual(self.song("b").stage, Setup(video="https://www.youtube.com/watch?v=exemplo"))
+        self.assertNotIn("speed:+", self.keys())                    # os ajustes são do Tape Deck
+        self.click("drop_stage_track")
+        self.assertEqual(self.song("b").stage, Setup())
+
+    def test_use_the_preset_open_now(self):
+        self.playing(preset="Solo com Eco")
+        self.click("edit:b")
+        self.click("stage_use_now")
+        self.assertEqual((self.song("b").stage.preset, self.song("b").presets), ("Solo com Eco", ("Clean Cristalino", "Solo com Eco")))
+        self.click("drop_stage_preset")
+        self.assertEqual(self.song("b").stage, Setup())
+
+    def test_removing_the_file_forgets_its_settings(self):
+        self.set_stage(preset="Riff Pesado", file=self.FILE, speed=80, repeat="all")
+        self.click("edit:a")
+        self.click("drop_stage_track")
+        self.assertEqual(self.song("a").stage, Setup("Riff Pesado"))
+
+    def test_limits(self):
+        self.set_stage(file=self.FILE, speed=150, pitch=12)
+        self.click("edit:a")
+        self.click("speed:+")
+        self.click("pitch:+")
+        self.assertEqual((self.song("a").stage.speed, self.song("a").stage.pitch), (150, 12))
+
+    def test_button_and_answers(self):
+        self.set_stage(preset="Riff Pesado")
+        self.set_stage("b", preset="Clean Cristalino")
+        with mock.patch.object(self.stage, "prepare") as prepare:
+            self.click("stage_button:a")
+            prepare.assert_called_once_with(self.song("a"), False)
+            self.stage.status = Status("a", RUNNING, "stage_preset")
+            self.assertEqual([k for k in self.keys() if k.startswith("stage_")], [])        # um por vez
+            self.stage.status = Status("a", ASKING, "stage_ask")
+            self.click("stage_swap:a")
+            prepare.assert_called_with(self.song("a"), True)
+        self.click("rep_cancel:a")
+        self.assertIsNone(self.stage.status)
+        for state, text, left in ((DONE, "stage_done", ()), (DONE, "stage_done", ("speed", "part")), (FAILED, "stage_err_blocked", ())):
+            self.stage.status = Status("a", state, text, left)
+            for lang in ("pt", "en"):
+                self.render(lang=lang)
+            self.assertIn("stage_button:a", self.keys())
+
+    def test_what_is_being_typed_goes_along(self):
+        self.set_stage(file=self.FILE, repeat=REPEAT_PART, start=5, end=9)
+        self.click("edit:a")
+        self.field("end").on_change("0:20")
+        with mock.patch.object(self.stage, "prepare") as prepare:
+            self.click("stage_button:a")
+        self.assertEqual(prepare.call_args.args[0].stage.end, 20.0)
+
+    def test_no_button_while_asking_to_delete(self):
+        self.set_stage(preset="Riff Pesado")
+        self.click("delete:a")
+        self.assertNotIn("stage_button:a", self.keys())
+
+    def test_the_song_on_stage_shows_up_as_open(self):
+        with mock.patch.object(self.stage, "playing", return_value=([], "b")):
+            self.state = (PresetInfo(name="Riff Pesado"), mock.sentinel.target, ["Velha"], None)
+            v = self.page._collect()
+        self.assertEqual((v.kind, v.song.id, v.live), ("preset", "b", {"b"}))
+
+    def test_every_size(self):
+        self.set_stage(preset="Riff Pesado", file=self.FILE, speed=80, pitch=-2, repeat=REPEAT_PART, start=5, end=9)
+        self.click("edit:a")
+        for width in (782, 882, 1042, 1842):
+            for scale in (1.0, 1.25, 1.5, 2.0):
+                r = self.render(width, scale)
+                with self.subTest(width=width, scale=scale):
+                    self.assertTrue(all(0 <= g.x0 < g.x1 <= width and g.y1 <= r.height for g in [*r.regions]))
+                    self.assertTrue(all(f.x + f.w <= width - 24 for f in r.fields))
+
+    def test_helpers(self):
+        for text, seconds in (("1:05", 65), ("65", 65), (" 0:09 ", 9), ("1:00:00", 3600), ("", None), ("1:", None), ("a", None), ("-5", None)):
+            with self.subTest(text):
+                self.assertEqual(parse_clock(text), seconds)
+        library = self.stage.library
+        self.assertEqual(find_presets(library, "eco solo"), ["Solo com Eco"])
+        self.assertEqual((find_presets(library, "r"), find_presets(library, "nada disso")), ([], []))
+        t = Translator("pt")
+        self.assertEqual(summary(Setup("Riff", self.FILE, "", 80, -2, REPEAT_PART, 15, 30), t),
+                         "Riff  ·  Valsa.mp3  ·  80 %  ·  tom −2  ·  repete de 0:15 a 0:30")
+        self.assertEqual(summary(Setup(video="https://a.b"), t), "vídeo")
 
 
 class RepertoirePageTest(Page):
@@ -113,7 +267,7 @@ class RepertoirePageTest(Page):
         self.click("add_presets")
         self.assertNotIn("add_presets", self.keys())              # já ligado: o botão some
         self.click("drop_presets:Riff Pesado")
-        name, note = self.render().fields
+        name, note = self.render().fields[:2]
         self.assertEqual((name.key, name.value, note.key), ("name:a", "Estrada de Terra", "note:a"))
         note.on_change("Em ré")
         self.assertEqual(self.song("a").note, "")                 # espera a pessoa parar de digitar

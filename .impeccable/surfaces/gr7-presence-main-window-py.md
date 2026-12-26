@@ -44,5 +44,7 @@ ela guarda, com o botão "Ligar o repertório". Ligada: no palco, a música aber
 opções da música abrem na própria linha, sem outra janela. Nas Estatísticas, com ela ligada, "Músicas mais tocadas" ao lado
 dos amplificadores; a anotação das sessões recentes aparece sempre. Depois de testar, o dono pediu tudo mais visível: as
 ações são botões com nome ("Editar", "Apagar", "Anotar"), nunca só uma seta ou um lápis, e as colunas da lista têm título.
+O "palco pronto" entrou com botões simples, a pedido do dono (2026-12-26): primeiro funcionar, depois o visual do Repertório
+inteiro, com exemplos para aprovar.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

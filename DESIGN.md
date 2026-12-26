@@ -496,6 +496,11 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   `check` verde = pronta), quando foi a última vez ("aberta agora" em verde), o tempo e os botões "Editar" e "Apagar". As
   colunas têm título (Situação, Última vez, Tempo tocado; Label, 24 de altura). "Editar" abre as opções na própria lista,
   num fundo stage de raio 12, com os rótulos numa coluna de 104 px e "Guardar" no fim.
+- **Palco pronto (provisório, até a rodada do visual do Repertório):** embaixo da linha da música, o botão secundário "Deixar
+  palco pronto" e, à direita, o que ele abre (13, muted) ou o recado do momento (13/600): âmbar trabalhando, verde pronto,
+  brasa no erro, texto na pergunta, com "Trocar" e "Cancelar" no lugar do botão. Trabalhando, todos esses botões ficam
+  apagados. Nas opções, a parte "Palco" vem depois de um fio: a busca do preset com até 6 botões, o arquivo ou o link, os
+  botões "−" e "+" da velocidade e do tom, e a repetição em abas pequenas.
 - **Sessão recente (linha):** 48 de altura, com o dia (muted), o preset a partir de 142 px, o tempo e o botão "Anotar"
   ("Editar", se já há anotação). A anotação fica embaixo do preset (13, text-lead). Num painel com menos de 520 px por
   dentro, a sessão tem duas linhas (o preset e, embaixo, o dia e o tempo; 54 de altura) e a anotação usa a largura toda. O

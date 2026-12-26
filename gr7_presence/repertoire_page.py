@@ -3,7 +3,8 @@
 Desligado (o padrão), a página explica o que ele guarda e tem o botão de ligar. Ligado, de cima para baixo: no
 palco, a música aberta agora (ou a última); as faixas novas, com "Adicionar" e "Ignorar"; e as músicas, da mais
 recente para a mais antiga, cada uma com os botões "Editar", que abre as opções dela ali mesmo, e "Apagar", que
-pergunta antes. Numa janela larga (tela cheia), a lista vira duas colunas.
+pergunta antes. Quem tem um palco ganha embaixo o botão "Deixar palco pronto" (`stage_view.py`). Numa janela larga
+(tela cheia), a lista vira duas colunas.
 """
 from __future__ import annotations
 
@@ -16,6 +17,8 @@ from .achievements_page import LABEL
 from .dashboard_page import LIGHT, LIGHT_OFF, META, NAME, NAME_MD
 from .i18n import Translator, format_time
 from .repertoire import LEARNING, NAME_MAX, NOTE_MAX, READY, Played, Repertoire, Song, new_song, played, suggestions
+from .stage import Stage
+from .stage_view import StageView
 from .stats import Stats
 
 PAD_X, PAD_TOP, PAD_BOTTOM, GAP = 24, 20, 24, 14
@@ -82,13 +85,15 @@ class RepertoirePage:
     icon = "note"
     label_key = "nav_repertoire"
 
-    def __init__(self, config, stats: Stats, repertoire: Repertoire, today: Callable[[], date] = date.today,
+    def __init__(self, config, stats: Stats, repertoire: Repertoire, stage: Stage, today: Callable[[], date] = date.today,
                  app_state: Callable[[], tuple | None] = lambda: None):
         self.config = config
         self.stats = stats
         self.repertoire = repertoire
         self.today = today
         self.app_state = app_state          # PresenceApp.last_state: preset, alvo, faixas e estado do rack
+        self.stage = stage
+        self.stage_view = StageView(self, stage)
         self.on_change: Callable[[], None] = lambda: None
         self.host = None
         self.filter = "all"
@@ -96,7 +101,7 @@ class RepertoirePage:
         self.open_id: str | None = None
         self.all_new = False                # "Ver mais" nas faixas novas
         self._draft: Song | None = None     # a música nova, até ter um nome
-        self._typed: dict[str, str] = {}    # o que a pessoa está escrevendo na música aberta
+        self.typed: dict[str, str] = {}    # o que a pessoa está escrevendo na música aberta
         self._removing: str | None = None   # a música que espera a confirmação de "Apagar"
         self._unnamed = "Sem nome"
 
@@ -109,7 +114,7 @@ class RepertoirePage:
         self.filter = key
         self.on_change()
 
-    def _find(self, song_id: str | None) -> Song | None:
+    def find(self, song_id: str | None) -> Song | None:
         if self._draft and self._draft.id == song_id:
             return self._draft
         return next((s for s in self.repertoire.songs() if s.id == song_id), None)
@@ -121,31 +126,32 @@ class RepertoirePage:
         else:
             self.repertoire.put(song)
 
-    def _change(self, **values) -> None:
-        self._save_typed()
-        song = self._find(self.open_id)
+    def change(self, **values) -> None:
+        self.save_typed()
+        song = self.find(self.open_id)
         if song:
             self._commit(replace(song, **values))
         self.on_change()
 
-    def _type(self, part: str, text: str) -> None:
-        self._typed[part] = text
+    def type_in(self, part: str, text: str) -> None:
+        self.typed[part] = text
         if self.host:                       # grava quando a pessoa para de digitar
-            self.host.later(700, self._save_typed, key="repertoire")
+            self.host.later(700, self.save_typed, key="repertoire")
         self.on_change()
 
-    def _save_typed(self) -> None:
-        typed, self._typed = self._typed, {}
-        song = self._find(self.open_id)
+    def save_typed(self) -> None:
+        typed, self.typed = self.typed, {}
+        song = self.find(self.open_id)
         if not typed or not song:
             return
         name = typed.get("name", song.name).strip() or song.name     # nome apagado: fica o de antes
-        self._commit(replace(song, name=name, note=typed.get("note", song.note).strip()))
+        self._commit(replace(song, name=name, note=typed.get("note", song.note).strip(),
+                             stage=self.stage_view.with_typed(song.stage, typed)))
         self.on_change()
 
     def focus_field(self, key: str | None) -> None:
         if key is None:
-            self._save_typed()
+            self.save_typed()
         self.focused = key
         self.on_change()
 
@@ -162,23 +168,24 @@ class RepertoirePage:
         self.on_change()
 
     def _close_song(self) -> None:
-        self._save_typed()
+        self.save_typed()
         draft, self._draft = self._draft, None
-        if draft and (draft.name or draft.tracks or draft.presets or draft.note):     # com algo dentro: não se perde
+        if draft and (draft.name or draft.tracks or draft.presets or draft.note or draft.stage):     # não se perde
             self.repertoire.put(draft if draft.name else replace(draft, name=self._unnamed))
         self.open_id, self._removing = None, None
+        self.stage_view.reset()
         self.on_change()
 
     def _save_song(self) -> None:
         """O botão "Guardar". Uma música nova ainda sem nome continua aberta, com o cursor no nome."""
-        self._save_typed()
+        self.save_typed()
         if self._draft and not self._draft.name and self.host:
             self.host.edit(f"name:{self.open_id}")
         else:
             self._close_song()
 
     def _cancel_new(self) -> None:
-        self._draft, self._typed, self.open_id = None, {}, None
+        self._draft, self.typed, self.open_id = None, {}, None
         self.on_change()
 
     def _new_song(self) -> None:
@@ -198,10 +205,10 @@ class RepertoirePage:
         self.on_change()
 
     def _join(self, track: str) -> None:
-        self._save_typed()
-        song = self._find(self.open_id)
+        self.save_typed()
+        song = self.find(self.open_id)
         if song:
-            self._change(tracks=(*song.tracks, track), name=song.name or track[:NAME_MAX])
+            self.change(tracks=(*song.tracks, track), name=song.name or track[:NAME_MAX])
 
     def _ask_remove(self, song_id: str | None) -> None:
         self._close_song()                  # a pergunta toma o lugar da música: as opções dela se fecham
@@ -222,20 +229,23 @@ class RepertoirePage:
         songs, today = self.repertoire.songs(), self.today()
         times, loose = played(self.stats.snapshot(), songs, today, self.stats.turn_hour())
         v = View(songs, times, loose, self.repertoire.ignored(), today)
-        preset, _target, tracks, rack_state = self.app_state() or (None, None, [], None)
+        preset, target, tracks, rack_state = self.app_state() or (None, None, [], None)
         v.preset = preset.name if preset and not rack_state else None
         by_id = {s.id: s for s in songs}
+        counts = self.repertoire.song_for_preset(v.preset)
+        if target:                          # a música que o palco pronto deixou, sem faixa aberta, vale mais que o preset
+            tracks, counts = self.stage.playing(target, v.preset, tracks, counts)
         owner = {track: s for s in songs for track in s.tracks}
         open_songs = [owner[track] for track in tracks if track in owner]
         fresh = [track for track in tracks if track not in owner and track not in v.ignored]
-        counting = by_id.get(self.repertoire.song_for_preset(v.preset)) if not tracks else None
+        counting = by_id.get(counts) if not tracks else None
         v.live = {s.id for s in open_songs} or ({counting.id} if counting else set())
         if open_songs:
             v.kind, v.song = "song", open_songs[0]
         elif fresh:
             v.kind, v.name = "new", fresh[0]
         elif counting:
-            v.kind, v.song, v.name = "preset", counting, v.preset
+            v.kind, v.song, v.name = "preset", counting, v.preset or counting.stage.preset
         else:
             v.song = max((s for s in songs if times[s.id].days), key=lambda s: times[s.id].last, default=None)
             v.kind = "last" if v.song else "idle"
@@ -247,7 +257,7 @@ class RepertoirePage:
         found = [s for s in v.songs if self.filter in ("all", s.status) or s.id == self.open_id]
         if self._draft:
             found.insert(0, self._draft)
-        typed = {k: text for k, text in self._typed.items() if k != "name" or text.strip()}
+        typed = {k: self.typed[k] for k in ("name", "note") if self.typed.get(k, "" if k == "name" else None) not in ("", None)}
         return [replace(s, **typed) if s.id == self.open_id else s for s in found]
 
     # ---- desenho ---------------------------------------------------------------------------------
@@ -256,8 +266,8 @@ class RepertoirePage:
         if not self.config["repertoire"]:
             return self._off_page(width, scale, t)
         v = self._collect()
-        if self.open_id and not self._find(self.open_id):    # apagada ou restaurada por outra tela
-            self.open_id, self._typed = None, {}
+        if self.open_id and not self.find(self.open_id):    # apagada ou restaurada por outra tela
+            self.open_id, self.typed = None, {}
         m = K.Painter(1, 1, scale)
         inner = width - 2 * PAD_X
         songs = self._shown(v)
@@ -266,7 +276,8 @@ class RepertoirePage:
         half = -(-len(songs) // cols)
         columns = [songs[i * half:(i + 1) * half] for i in range(cols)]
         form = self._form(m, colw, v, t) if self.open_id else None
-        col_h = max(sum(ROW_H + (form["total"] if s.id == self.open_id else 0) for s in c) for c in columns)
+        col_h = max(sum(self._row_height(m, s, colw, t) + (form["total"] if s.id == self.open_id else 0) for s in c)
+                    for c in columns)
 
         found = [(n, p) for n, p in suggestions(v.loose, v.ignored) if not (v.kind == "new" and n == v.name)]
         fresh = found if self.all_new else found[:NEW_SHOWN]
@@ -312,7 +323,9 @@ class RepertoirePage:
             for s in column:
                 p.hline(x, x + colw, ry, K.PANEL_LINE)
                 self._row(p, x, ry, colw, s, v, regions, t)
-                ry += ROW_H
+                if self._has_strip(s):
+                    self.stage_view.draw_strip(p, x, ry + ROW_H, colw, s, regions, t)
+                ry += self._row_height(p, s, colw, t)
                 if s.id == self.open_id:
                     self._draw_form(p, x, ry, colw, s, form, regions, fields, t)
                     ry += form["total"]
@@ -467,6 +480,13 @@ class RepertoirePage:
         last_x = time_x - TIME_W - COL_GAP
         return last_x - LAST_W - COL_GAP - STATUS_W, last_x, time_x
 
+    def _has_strip(self, s: Song) -> bool:
+        """O botão do palco, embaixo da linha. A música nova e a que espera a confirmação de "Apagar" não o têm."""
+        return bool(s.stage) and s.id != self._removing and not (self._draft and s.id == self._draft.id)
+
+    def _row_height(self, m: K.Painter, s: Song, w: float, t: Translator) -> float:
+        return ROW_H + (self.stage_view.strip_height(m, s, w, t) if self._has_strip(s) else 0)
+
     def _heads(self, p: K.Painter, x: float, y: float, w: float, t: Translator) -> None:
         status_x, last_x, time_x = self._columns(p, x, w, t)
         p.text(status_x, y + 3, t("rep_status"), LABEL)
@@ -529,7 +549,7 @@ class RepertoirePage:
 
     def _form(self, m: K.Painter, w: float, v: View, t: Translator) -> dict:
         """As medidas e o conteúdo das opções da música aberta, antes de desenhar."""
-        s = self._find(self.open_id)
+        s = self.find(self.open_id)
         fw = w - 18 - FORM_LABEL_W
         loose = sorted((n for n in v.loose if n not in s.tracks), key=lambda n: v.loose[n].last, reverse=True)
         tracks, tracks_h = self._flow(m, s.tracks, t("rep_join") if loose else None, fw, arrow=True)
@@ -540,15 +560,16 @@ class RepertoirePage:
         if warning:
             presets_h += 2 + K.paragraph_height(m, warning, NOTE, fw)
         rows = [34, 34 + 2, tracks_h, presets_h, 34]
-        body = 12 + sum(h + 12 for h in rows) - 2 + 38 + 12
+        stage = self.stage_view.form(m, s, fw, v.preset, t)
+        body = 12 + sum(h + 12 for h in rows) - 2 + stage["h"] + 38 + 12
         return {"loose": loose, "tracks": tracks, "presets": presets, "linkable": linkable, "warning": warning,
-                "rows": rows, "box": body, "total": body + 14}
+                "stage": stage, "rows": rows, "box": body, "total": body + 14}
 
     def _draw_form(self, p: K.Painter, x: float, y: float, w: float, s: Song, form: dict, regions: list, fields: list,
                    t: Translator) -> None:
         p.rrect(x - 9, y, w + 18, form["box"], 12, K.STAGE)
         lx, fx, fw = x + 9, x + 9 + FORM_LABEL_W, w - 18 - FORM_LABEL_W
-        saved = self._find(self.open_id)
+        saved = self.find(self.open_id)
 
         def label(key: str, top: float) -> None:
             p.text(lx, top + (34 - FORM.size * FORM.line) / 2, t(key), FORM)
@@ -556,8 +577,8 @@ class RepertoirePage:
         def text_field(part: str, top: float, max_len: int) -> None:
             key = f"{part}:{s.id}"
             K.text_box(p, fx, top, fw, 34, focused=self.focused == key)
-            fields.append(K.Field(key, fx, top, fw, 34, self._typed.get(part, getattr(saved, part)),
-                                  t(f"rep_{part}_placeholder"), max_len, lambda text: self._type(part, text)))
+            fields.append(K.Field(key, fx, top, fw, 34, self.typed.get(part, getattr(saved, part)),
+                                  t(f"rep_{part}_placeholder"), max_len, lambda text: self.type_in(part, text)))
 
         def pills(items: list[tuple], top: float, part: str, button: str, action, arrow: bool = False) -> None:
             for dx, dy, iw, name in items:
@@ -568,7 +589,7 @@ class RepertoirePage:
                 self._pill(p, fx + dx, top + dy + 4, iw, name, close=True)
                 keep = tuple(n for n in getattr(saved, part) if n != name)
                 regions.append(K.Region(fx + dx + iw - 30, top + dy + 4, fx + dx + iw, top + dy + 30,
-                                        lambda keep=keep: self._change(**{part: keep}), f"drop_{part}:{name}", radius=13))
+                                        lambda keep=keep: self.change(**{part: keep}), f"drop_{part}:{name}", radius=13))
 
         def hint(text: str, top: float) -> None:
             p.text(fx, top + (34 - NOTE.size * NOTE.line) / 2, text, NOTE, max_w=fw)
@@ -581,7 +602,7 @@ class RepertoirePage:
         labels = [t("rep_learning"), t("rep_ready")]
         seg_w = sum(p.measure(text, SEGMENT) + 24 for text in labels) + 2 + 8
         _w, _h, segs = K.segmented(p, fx + seg_w, cy, labels, 1 if s.status == READY else 0, ["status:0", "status:1"],
-                                   [lambda k=k: self._change(status=k) for k in (LEARNING, READY)])
+                                   [lambda k=k: self.change(status=k) for k in (LEARNING, READY)])
         regions += segs
         cy += 46
         label("rep_tracks", cy)
@@ -591,7 +612,7 @@ class RepertoirePage:
             hint(t("rep_tracks_none"), cy)
         cy += form["rows"][2] + 12
         label("rep_presets", cy)
-        link = lambda: self._change(presets=(*saved.presets, form["linkable"]))
+        link = lambda: self.change(presets=(*saved.presets, form["linkable"]))
         pills(form["presets"], cy, "presets", t("rep_link_preset", name=form["linkable"]), lambda _x, _y: link)
         if not form["presets"]:
             hint(t("rep_presets_none"), cy)
@@ -601,6 +622,8 @@ class RepertoirePage:
         label("rep_note", cy)
         text_field("note", cy, NOTE_MAX)
         cy += 46
+        self.stage_view.draw_form(p, lx, fx, cy, fw, saved, form["stage"], regions, fields, t)
+        cy += form["stage"]["h"]
         self._main_button(p, x + w - 9, cy, t("rep_save"), self._save_song, "save", regions, "r")
 
     def _pick_track(self, x: float, y: float, loose: list[str], scale: float, t: Translator, page: int = 0) -> None:

@@ -58,6 +58,7 @@ detector ──► app (loop de 5 s) ──► presence (cartões) ──► dis
                ├── live           captura da janela + OCR do Windows → nome do preset na tela
                ├── preset_library nome lido → arquivo .ngrr → amp, cadeia, tags
                ├── stats          tempo de prática em dados\stats.json
+               ├── stage          palco pronto: abre ou muda o Guitar Rig, só com o clique da pessoa
                └── updates        releases do GitHub, uma vez por dia
 tray (thread principal, tkinter + pystray) ◄── status e aviso de versão nova
 ```
@@ -78,6 +79,10 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `stats.py` | Sessões de prática e os números das estatísticas (barras, sequência) | Desenhar |
 | `backup.py` | As cópias de segurança: uma por dia em `dados\copias\`, a segunda pasta, a limpeza das antigas e a leitura conferida de uma cópia | Trocar os dados do programa (`PresenceApp.restore`) |
 | `repertoire.py` | As músicas da pessoa (faixas, presets, situação, anotação) em `dados\repertorio.json`, e o tempo de cada uma, calculado das sessões | Desenhar; saber qual faixa está aberta |
+| `stage.py` | O palco pronto: abrir o Guitar Rig já com o preset e a faixa de uma música, ou trocar com ele aberto, passo a passo, numa thread; a cópia do estado e de quem é o tempo sem faixa | Montar o arquivo (`gr7_edit.py`), clicar (`gr7_window.py`), desenhar |
+| `gr7_edit.py` | Monta um `LastEditBuffer.tle` com outro preset e uma faixa, sem ler nem gravar arquivo | Decidir quando usar |
+| `gr7_window.py` | Os cliques na janela do Guitar Rig aberto, cada passo conferido na tela | Decidir o que carregar |
+| `stage_view.py` | O palco pronto na página Repertório: o botão, os recados e a parte "Palco" das opções | Mexer no Guitar Rig |
 | `reminders.py` | Os avisos dos Extras: quando avisar (resumo da semana, lembrete da meta e de descanso), os textos e o que já foi avisado, em `dados\avisos.json` | Mandar o aviso (`app.on_note`) |
 | `achievements.py` | O catálogo das conquistas, a conta a partir das sessões, os pontos e o registro em `dados\conquistas.json` | Desenhar, avisar ou falar com o Discord |
 | `achievement_view.py` | O que se mostra de uma conquista: nome com nível, números, cor da medalha, as frases do aviso, do cartão do Discord e do destaque do Painel | Desenhar, mandar o aviso ou falar com o Discord |
@@ -272,11 +277,31 @@ conteúdo: um campo com o tipo errado dá erro em toda volta do loop, então `cl
 
 **Nome de faixa ou de música no log.** O log é o que a pessoa manda quando pede ajuda, e o nome do que ela toca é
 dela. O nome só sai do `live.py` para as `sessions` com o repertório ligado (`PresenceApp._playing_songs`), e nem ele nem
-o conteúdo do `repertorio.json` entram numa mensagem de erro. O `test_names_never_reach_the_log` confere.
+o conteúdo do `repertorio.json` entram numa mensagem de erro. O `stage.py` registra só o tipo do erro: a mensagem do Python
+costuma trazer o caminho da faixa. O `test_names_never_reach_the_log` confere.
 
 **A música perdeu o tempo que veio do preset.** O tempo por faixa é gravado pelo nome da faixa e só vira tempo de música ao
 ler: juntar ou soltar uma faixa leva o tempo junto. O tempo por preset é o contrário, gravado já com o id da música: um
 preset pode ser ligado depois a uma segunda música, e aí não dá mais para saber de quem era o tempo.
+
+**O clique mandado para o Guitar Rig não faz nada.** A janela de fora ignora as mensagens de mouse; quem as recebe é a
+janela filha (`GetWindow(hwnd, GW_CHILD)`). Se o `PostMessage` devolve 0 com o erro 5, o Guitar Rig está aberto como
+administrador, e o Windows não deixa. Arrastar também não funciona: a velocidade, o tom e as marcas do trecho não mudam com
+arraste, duplo clique nem rodinha mandados assim (medido). Por isso eles só entram pelo arquivo, com o Guitar Rig fechado.
+E a rodinha em cima de um botão pode mudar o som da pessoa: role só na barra de rolagem.
+O duplo clique precisa ir de uma vez, sem pausa: com 30 ms entre os cliques, em algumas rodadas ele carregava o preset e em outras
+só selecionava a linha (medido; na que falhou, o mouse da pessoa estava em cima da janela).
+
+**O Guitar Rig diz que o som não está salvo sem ninguém ter mexido.** Ao abrir, ele marca com * qualquer preset da pessoa, e só
+o carregado depois disso fica sem. O palco pronto pergunta antes de trocar um som marcado, menos quando dá para ver que não há o que
+perder: as setas de desfazer e refazer apagadas (`untouched`) e o som do arquivo igual ao do preset salvo (`is_saved`).
+
+**Trocar o preset no `LastEditBuffer.tle` não é trocar o rack inteiro.** Afinador, Tape Deck e controles MIDI são da pessoa, não
+do preset, e a Loop Machine fica no fim do rack quando o preset muda. O `gr7_edit.py` troca só o que o Guitar Rig troca (conferido
+comparando com o que ele grava). O arquivo pode ter sobras de uma gravação maior depois do último bloco: não é defeito.
+
+**O Guitar Rig demora mais de 1 minuto para abrir.** Com o disco ocupado (um arquivo grande sendo extraído), a janela aparece e fica
+parada. O `PrintWindow` espera junto, sem limite: pergunte antes com `SendMessageTimeout` (`GuitarRigWindow.responding`).
 
 **Teste que falha só de madrugada.** Antes da virada (4 h), o tempo de agora é do dia anterior, e um teste que usa
 `time.time()` com `date.today()` falha só nesse horário (na CI, que usa UTC, isso é das 21 h à 1 h no Brasil). Nos testes,

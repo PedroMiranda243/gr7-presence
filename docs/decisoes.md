@@ -250,3 +250,25 @@ som: exigiria captar o áudio e consultar um serviço.
 
 **Preço.** O tempo é com a faixa aberta, e não com ela tocando: o Guitar Rig não conta isso para ninguém, e a tela diz.
 Antes de ligar não há histórico por música, e o tempo que um preset somou para uma música apagada não volta.
+
+## D14. O palco pronto troca na janela com o Guitar Rig aberto e no arquivo com ele fechado
+
+**Situação.** Para tocar uma música, a pessoa procura o preset, abre a backing track no Tape Deck e acerta velocidade e tom,
+toda vez. O dono do projeto pediu um botão por música que fizesse isso, sem ficar reabrindo o Guitar Rig. Muita gente toca com
+um vídeo do YouTube em vez do Tape Deck.
+
+**Decisão.** Dois caminhos, porque nenhum serve sozinho.
+- **Aberto, na janela.** Cliques mandados à janela trocam o preset e a faixa em cerca de 5 segundos, com a música seguinte já
+  soando. Velocidade, tom e trecho não respondem a cliques mandados assim: o programa lê o que está na tela e diz o que falta.
+- **Fechado, no arquivo.** O Guitar Rig abre como diz o `LastEditBuffer.tle`, e aí tudo entra, inclusive os ajustes.
+- **Só com o clique da pessoa,** e perguntando antes de trocar um som marcado como não salvo: o Guitar Rig não pergunta.
+- **Cada passo é conferido, e na dúvida ele para.** Um clique no lugar errado mudaria o som de alguém.
+- **Uma cópia do arquivo antes de cada troca,** e nada é gravado se ele não tem a forma conhecida.
+
+**Alternativas.** Reabrir sempre: mais simples, mas corta o som por vários segundos a cada música. Trocar de preset por MIDI: a
+pessoa teria de configurar uma porta virtual e um mapa de presets no Guitar Rig. Tocar a faixa no próprio programa: ela não
+passaria pelos controles do Tape Deck, e o programa viraria um tocador.
+
+**Preço.** Os cliques dependem do desenho da janela do Guitar Rig 7; uma versão que mude o lugar dos botões faz o palco parar com
+um aviso, até o programa ser atualizado. Só funciona no programa Guitar Rig 7, não no plugin. Com o vídeo, o programa não sabe se
+ele está tocando: conta o tempo enquanto a música continua sendo a do palco.

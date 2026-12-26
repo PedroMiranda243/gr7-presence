@@ -177,7 +177,7 @@ class TrayUI:
                  StatsPage(self.app.stats, lambda: self.app.config["daily_goal_minutes"], today=today,
                            achievements=self.app.achievements, clock_today=date.today,
                            songs=lambda: self.app.repertoire.songs() if self.app.config["repertoire"] else None),
-                 RepertoirePage(self.app.config, self.app.stats, self.app.repertoire, today=today,
+                 RepertoirePage(self.app.config, self.app.stats, self.app.repertoire, self.app.stage, today=today,
                                 app_state=lambda: self.app.last_state),
                  AchievementsPage(self.app.achievements, today=today),
                  SettingsPage(self.app.config, self.app.stats, self.app.library, lambda: self.app.last_state,

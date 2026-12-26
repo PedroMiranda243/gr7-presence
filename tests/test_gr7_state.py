@@ -25,6 +25,12 @@ class ParseBufferTest(unittest.TestCase):
         self.assertTrue(self.info.is_factory)
         self.assertEqual(self.info.edition, "Guitar Rig 7 Pro")
 
+    def test_unsaved_sound_has_the_name_in_brackets(self):
+        """O Guitar Rig fechado com * grava "[Nome]"; colchetes do próprio nome continuam."""
+        info = parse_buffer(sinteticos.tle({**sinteticos.RIFF, "name": f"[{sinteticos.RIFF['name']}]"}))
+        self.assertEqual(info.name, sinteticos.RIFF["name"])
+        self.assertEqual(parse_buffer(sinteticos.tle({**sinteticos.RIFF, "name": "[Outro]"})).name, "[Outro]")
+
     def test_tags(self):
         self.assertEqual(self.info.amp, "Van 51")
         self.assertEqual(self.info.genres, ["Metal"])
