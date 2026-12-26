@@ -83,7 +83,7 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `achievement_view.py` | O que se mostra de uma conquista: nome com nível, números, cor da medalha, as frases do aviso, do cartão do Discord e do destaque do Painel | Desenhar, mandar o aviso ou falar com o Discord |
 | `main_window.py` | A janela principal: barra lateral, rolagem, cliques, barra de título escura | Desenhar o conteúdo das páginas |
 | `dashboard_page.py` | A página Painel: o preset no palco, o cartão no perfil agora, meta e conexões | Decidir o cartão (lê `app.showing`) |
-| `stats_page.py` | A página Estatísticas, desenhada numa imagem, com a linha de 5 conquistas | Calcular os números (`stats.py`) |
+| `stats_page.py` | A página Estatísticas, desenhada numa imagem, com a linha de 5 conquistas, as músicas mais tocadas e a anotação de cada sessão | Calcular os números (`stats.py`) |
 | `repertoire_page.py` | A página Repertório: ligar, a música aberta agora, as faixas novas e as músicas, com as opções de cada uma na própria lista | Somar o tempo (`repertoire.py`) |
 | `achievements_page.py` | A página Conquistas: o nível de músico, uma medalha por conquista, a linha do tempo; e as medalhas da linha das Estatísticas | Calcular as conquistas (`achievements.py`) |
 | `settings_page.py` | A página Ajustes: as opções do `config.json` e a prévia do cartão | Montar o cartão (usa `presence.py`) |

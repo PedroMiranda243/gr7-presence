@@ -391,6 +391,9 @@ barra fica com o resto. No gráfico, a barra tem 22 px até a largura do gráfic
 px); num gráfico mais largo, engorda na mesma proporção, até 44 px em tela cheia, sem passar de 62 % do
 espaço de cada dia.
 
+Nas Estatísticas, com o repertório ligado, "Músicas mais tocadas" e "Amplificadores" dividem uma linha, e "Sessões
+recentes" ocupa a de baixo inteira. Desligado, "Amplificadores" e "Sessões recentes" dividem a última linha.
+
 No Repertório, a lista de músicas vira duas colunas a partir de 1200 px de conteúdo (tela cheia).
 
 Na página Conquistas, os grupos ficam em linhas de 5 medalhas, sem quebrar um grupo; grupos pequenos
@@ -486,6 +489,9 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
 - **Música (linha):** 58 de altura, o nome (14/600) sobre os presets (12,5, muted), a situação (ponto âmbar = aprendendo,
   `check` verde = pronta), quando foi a última vez ("aberta agora" em verde) e o tempo. Um clique abre as opções na
   própria lista, num fundo stage de raio 12, com os rótulos numa coluna de 104 px.
+- **Sessão recente (linha):** 32 de altura, com o dia (muted), o preset a partir de 142 px, o tempo e, na ponta, o ícone `pen`
+  de 15 em icon-off (âmbar com a anotação aberta). A anotação fica embaixo do preset (13, text-lead); num painel com
+  menos de 520 px por dentro, ela usa a largura toda dele. O lápis abre um campo na própria linha, com "Guardar" ao lado.
 - **Prévia do Discord:** reproduz o cartão real nas cores do Discord (card, raio 8, imagem de 64 com o
   amplificador desenhado, quatro linhas, botões de 30 px). Montada pelas mesmas funções que mandam a
   atividade. Embaixo, tracinhos de 16 × 4 indicam o cartão do rodízio (âmbar o atual).

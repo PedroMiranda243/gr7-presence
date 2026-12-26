@@ -3,7 +3,8 @@
 De cima para baixo: o gráfico com a luz na barra de hoje e os números ao lado; uma linha com 5
 conquistas (as mais recentes e as mais perto do próximo nível) e o link para a página Conquistas; o
 calendário dos dias tocados (16 semanas ou mais, conforme a largura) e os presets mais tocados; os
-amplificadores e as sessões recentes.
+amplificadores e as sessões recentes, cada uma com a sua anotação (o lápis). Com o repertório ligado, as
+músicas mais tocadas ficam ao lado dos amplificadores, e as sessões recentes ocupam a largura toda.
 """
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ from . import ui_kit as K
 from .achievements import AchievementTracker, Result, collect_facts, evaluate
 from .achievements_page import Badge, badge, badge_height, draw_badge, first_session, highlights
 from .i18n import Translator, format_time
+from .repertoire import NOTE_MAX, Song, top_songs
 from .stats import Bar, Stats, day_totals, period_bars, period_start, sessions_since, top_in, week_start
 
 PAD_X, PAD_TOP, PAD_BOTTOM, GAP = 24, 20, 24, 14
@@ -32,6 +34,7 @@ ROW = K.Style(13, 400, K.TEXT, line=1.4)
 ROW_SOFT = K.Style(13, 400, K.TEXT_SOFT, line=1.4)
 ROW_MUTED = K.Style(13, 400, K.MUTED, line=1.4)
 LIVE = K.Style(13, 600, K.GREEN, line=1.4)
+NOTE = K.Style(13, 400, K.TEXT_LEAD, line=1.4)
 EMPTY = K.Style(13.5, 400, K.MUTED, line=1.5)
 AXIS = K.Style(11, 400, K.FAINT)
 AXIS_NOW = K.Style(11, 700, K.AMBER)
@@ -44,6 +47,9 @@ BADGE_COLS = 5
 LIGHT = [(0.0, (255, 179, 71, 0.32)), (0.55, (255, 106, 61, 0.12)), (1.0, (17, 19, 26, 0.0))]
 ROW_H = 6 + 13 * 1.4 + 6
 REC_H = 7 + 13 * 1.4 + 7
+REC_EDIT_H = 7 + 18 + 8 + 34 + 12        # a sessão com o campo da anotação aberto
+REC_NAME, PEN = 142, 30                  # onde começa o preset, e o espaço do lápis à direita
+REC_WIDE = 520                           # num painel mais estreito, a anotação usa a largura toda dele
 CAL_CELL, CAL_GAP, CAL_LEFT, CAL_TOP = 13, 4, 20, 18
 CAL_WEEKS = 16           # o mínimo; janela mais larga mostra mais semanas
 LIST_BAR, LIST_VALUE, LIST_NAME = 92, 56, 200   # medidas do exemplo; a barra fica com o que sobrar
@@ -82,19 +88,66 @@ class StatsPage:
     label_key = "nav_stats"
 
     def __init__(self, stats: Stats, goal_minutes: Callable[[], int], today: Callable[[], date] = date.today,
-                 achievements: AchievementTracker | None = None, clock_today: Callable[[], date] | None = None):
+                 achievements: AchievementTracker | None = None, clock_today: Callable[[], date] | None = None,
+                 songs: Callable[[], list[Song] | None] = lambda: None):
         self.stats = stats
         self.goal_minutes = goal_minutes
         self.today = today                 # o dia de prática (Stats.today)
         self.clock_today = clock_today or today   # o do relógio, para o "hoje, 20:15" das sessões recentes
         self.achievements = achievements   # sem o registro (testes), a conta é feita aqui
+        self.songs = songs                 # as músicas do repertório; None com ele desligado
         self.period = "days"
         self.on_change: Callable[[], None] = lambda: None
+        self.host = None
+        self.focused: str | None = None
+        self.noting: float | None = None   # a sessão (o começo dela) com a anotação aberta
+        self._typed: str | None = None     # o que a pessoa escreveu nela e ainda não foi gravado
 
     def set_period(self, period: str) -> None:
         if period != self.period:
             self.period = period
             self.on_change()
+
+    # ---- a anotação de uma sessão ------------------------------------------------------------
+    def _toggle_note(self, start: float) -> None:
+        opening = start != self.noting
+        self._close_note()
+        if opening:
+            self.noting = start
+            if self.host:
+                self.host.edit(f"note:{start}")
+        self.on_change()
+
+    def _type_note(self, text: str) -> None:
+        self._typed = text
+        if self.host:                      # grava quando a pessoa para de digitar
+            self.host.later(700, self._save_note, key="session_note")
+        self.on_change()
+
+    def _save_note(self) -> None:
+        text, self._typed = self._typed, None
+        if text is not None and self.noting is not None:
+            self.stats.set_note(self.noting, text.strip())
+            self.on_change()
+
+    def _close_note(self) -> None:
+        self._save_note()
+        self.noting = None
+        self.on_change()
+
+    def focus_field(self, key: str | None) -> None:
+        if key is None:
+            self._save_note()
+        self.focused = key
+        self.on_change()
+
+    def flush(self) -> None:
+        """A janela vai fechar: grava o que ainda esperava a pessoa parar de digitar."""
+        self._close_note()
+
+    def on_show(self) -> None:
+        self.focused = None
+        self._close_note()
 
     # ---- dados -------------------------------------------------------------------------------
     def _collect(self) -> dict:
@@ -109,7 +162,10 @@ class StatsPage:
             goal = 0
         since = period_start(today, self.period)
         current = self.stats.current
+        songs = self.songs()
         return {
+            "songs": None if songs is None else top_songs(sessions, songs, since, turn_hour=turn),
+            "any_song": bool(songs and top_songs(sessions, songs, None, 1)),
             "today": today, "days": days, "summary": summary, "goal": goal,
             "empty": summary.total <= 0,
             "bars": period_bars(days, today, self.period),
@@ -159,14 +215,19 @@ class StatsPage:
         cal_h = 2 + 36 + 18 + 12 + CAL_TOP + 7 * calendar_grid(col - 42)[1] - CAL_GAP + 10 + 14
         presets_h = 2 + 36 + 18 + 12 + self._list_height(m, d["presets"], col)
         amps_h = 2 + 36 + 18 + 12 + self._list_height(m, d["amps"], col)
-        recent_n = len(d["summary"].recent)
-        recent_h = 2 + 36 + 18 + 12 + (recent_n * REC_H if recent_n else K.paragraph_height(m, t("recent_empty"), EMPTY, col - 42))
+        with_songs = d["songs"] is not None              # com as músicas, as sessões recentes ganham a sua linha
+        recent_w = inner if with_songs else col
+        heights = [self._session_height(m, s, recent_w - 42) for s in d["summary"].recent]
+        recent_h = 2 + 36 + 18 + 12 + (sum(heights) or K.paragraph_height(m, t("recent_empty"), EMPTY, recent_w - 42))
         row1 = max(cal_h, presets_h)
-        row2 = max(amps_h, recent_h)
+        row2 = max(amps_h, 2 + 36 + 18 + 12 + self._list_height(m, d["songs"], col) if with_songs else recent_h)
         total = PAD_TOP + 36 + GAP + chart_h + GAP + ach_h + GAP + row1 + GAP + row2 + PAD_BOTTOM
+        if with_songs:
+            total += GAP + recent_h
 
         p = K.Painter(width, total, scale)
         regions: list[K.Region] = []
+        fields: list[K.Field] = []
         y = PAD_TOP
         p.text(PAD_X, y + 3, t("stats_heading"), TITLE)
         labels = [t("period_days"), t("period_weeks"), t("period_all")]
@@ -190,11 +251,20 @@ class StatsPage:
         self._list(p, cx, cy, cw, d["presets"], t("list_presets_empty") if d["empty"] else t("list_period_empty"))
         y += row1 + GAP
 
-        cx, cy, cw = self._panel(p, PAD_X, y, col, row2, t("stats_top_amps"))
+        amps_x = PAD_X
+        if with_songs:
+            cx, cy, cw = self._panel(p, PAD_X, y, col, row2, t("stats_top_songs"))
+            self._list(p, cx, cy, cw, d["songs"], t("list_period_empty") if d["any_song"] else t("list_songs_empty"))
+            amps_x = PAD_X + col + GAP
+        cx, cy, cw = self._panel(p, amps_x, y, col, row2, t("stats_top_amps"))
         self._list(p, cx, cy, cw, d["amps"], t("list_amps_empty") if d["empty"] else t("list_period_empty"))
-        cx, cy, cw = self._panel(p, PAD_X + col + GAP, y, col, row2, t("stats_recent"))
-        self._recent(p, cx, cy, cw, d, t)
-        return K.Rendered(p.img, total, regions)
+        if with_songs:
+            y += row2 + GAP
+            cx, cy, cw = self._panel(p, PAD_X, y, inner, recent_h, t("stats_recent"))
+        else:
+            cx, cy, cw = self._panel(p, PAD_X + col + GAP, y, col, row2, t("stats_recent"))
+        self._recent(p, cx, cy, cw, d, heights, regions, fields, t)
+        return K.Rendered(p.img, total, regions, fields)
 
     def _panel(self, p: K.Painter, x: float, y: float, w: float, h: float, title: str) -> tuple[float, float, float]:
         p.rrect(x, y, w, h, 16, K.PANEL, outline=K.PANEL_LINE)
@@ -358,14 +428,26 @@ class StatsPage:
             p.rrect(bx, by, fill_w, 6, 3, fill)
             p.text(x + w, ty, format_time(secs), ROW_SOFT, anchor="r")
 
-    def _recent(self, p: K.Painter, x: float, y: float, w: float, d: dict, t: Translator) -> None:
+    def _session_height(self, m: K.Painter, s: dict, w: float) -> float:
+        if s.get("start") == self.noting:
+            return REC_EDIT_H
+        note = s.get("note")
+        return REC_H + (K.paragraph_height(m, note, NOTE, self._note_box(w)[1]) + 2 if note else 0)
+
+    @staticmethod
+    def _note_box(w: float) -> tuple[float, float]:
+        """Onde a anotação começa e a largura dela: embaixo do preset ou, num painel estreito, da ponta à ponta."""
+        return (REC_NAME, w - REC_NAME - 100) if w >= REC_WIDE else (0, w)
+
+    def _recent(self, p: K.Painter, x: float, y: float, w: float, d: dict, heights: list[float], regions: list, fields: list,
+                t: Translator) -> None:
         recent = d["summary"].recent
         if not recent:
             p.paragraph(x, y, t("recent_empty"), EMPTY, w)
             return
         weekdays = t("weekdays_short").split(",")
         for i, s in enumerate(recent):
-            top = y + i * REC_H
+            top = y + sum(heights[:i])
             if i:
                 p.hline(x, x + w, top, K.PANEL_LINE)
             when = datetime.fromtimestamp(s.get("start", 0))
@@ -379,6 +461,25 @@ class StatsPage:
             live = d["live_start"] is not None and s.get("start") == d["live_start"]
             dur = t("stats_live") if live else format_time(s.get("seconds", 0))
             dur_style = LIVE if live else ROW
-            dur_w = p.text(x + w, top + 7, dur, dur_style, anchor="r")
+            dur_w = p.text(x + w - PEN, top + 7, dur, dur_style, anchor="r")
             p.text(x, top + 7, label, ROW_MUTED, max_w=130)
-            p.text(x + 130 + 12, top + 7, name, ROW, max_w=w - 130 - 24 - dur_w)
+            p.text(x + REC_NAME, top + 7, name, ROW, max_w=w - REC_NAME - 12 - dur_w - PEN)
+            start, note = s.get("start"), s.get("note") or ""
+            p.icon("pen", x + w - 15, top + 8.5, 15, K.AMBER if start == self.noting else K.ICON_OFF)
+            regions.append(K.Region(x + w - 24, top + 2, x + w + 8, top + REC_H - 2, lambda start=start: self._toggle_note(start),
+                                    f"pen:{start}", radius=8))
+            note_x, note_w = self._note_box(w)
+            if start == self.noting:
+                self._note_field(p, x + note_x, top + 7 + 18 + 8, w - note_x, start, note, regions, fields, t)
+            elif note:
+                p.paragraph(x + note_x, top + 7 + 18 + 2, note, NOTE, note_w)
+
+    def _note_field(self, p: K.Painter, x: float, y: float, w: float, start: float, note: str, regions: list, fields: list,
+                    t: Translator) -> None:
+        save_w = p.measure(t("note_save"), K.BUTTON) + 28
+        key, fw = f"note:{start}", w - save_w - 8
+        K.text_box(p, x, y, fw, 34, focused=self.focused == key)
+        fields.append(K.Field(key, x, y, fw, 34, note if self._typed is None else self._typed, t("note_placeholder"), NOTE_MAX,
+                              self._type_note, on_enter=self._close_note))
+        K.button(p, x + w, y, t("note_save"), anchor="r")
+        regions.append(K.Region(x + w - save_w, y, x + w, y + 34, self._close_note, "note_save"))

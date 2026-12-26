@@ -68,7 +68,14 @@ def clean_session(raw) -> dict | None:
     for key in ("mode", "host", "last_preset", "last_amp"):
         if key in out and not isinstance(out[key], str):
             out[key] = None
+    if "note" in out and not isinstance(out["note"], str):
+        del out["note"]
     return out
+
+
+def _worth_keeping(session: dict) -> bool:
+    """Abrir e fechar o Guitar Rig não é uma sessão, a não ser que a pessoa tenha anotado algo nela."""
+    return session["seconds"] >= MIN_SESSION_SECONDS or bool(session.get("note"))
 
 
 def _is_day(text: str) -> bool:
@@ -189,7 +196,7 @@ class Stats:
                 self._unread = False
             with self._lock:
                 sessions = list(self.sessions)
-                if self.current and self.current["seconds"] >= MIN_SESSION_SECONDS:
+                if self.current and _worth_keeping(self.current):
                     sessions.append(dict(self.current))
                 payload = {"version": 1, "sessions": sessions}
             files.write_text(self.path, json.dumps(payload, ensure_ascii=False, indent=1))
@@ -283,6 +290,18 @@ class Stats:
                 by_song = cur.setdefault("songs", {})
                 by_song[song] = by_song.get(song, 0.0) + dt
 
+    def set_note(self, start: float, text: str) -> None:
+        """Guarda a anotação da sessão que começou em `start`, a de agora ou uma antiga; vazia, tira."""
+        def noted(session: dict) -> dict:
+            return {**{k: v for k, v in session.items() if k != "note"}, **({"note": text} if text else {})}
+        with self.file_lock:
+            with self._lock:
+                if self.current and self.current["start"] == start:
+                    self.current = noted(self.current)
+                else:
+                    self.sessions = [noted(s) if s["start"] == start else s for s in self.sessions]
+            self._autosave()
+
     def forget_songs(self) -> None:
         """Apaga de todas as sessões o que o repertório guardou (os nomes das faixas). O tempo tocado fica."""
         with self.file_lock:
@@ -295,7 +314,7 @@ class Stats:
     def end(self) -> None:
         with self._lock:
             cur, self.current = self.current, None
-            if cur and cur["seconds"] >= MIN_SESSION_SECONDS:
+            if cur and _worth_keeping(cur):
                 self.sessions.append(cur)
                 log.info("Sessão encerrada: %.0f s", cur["seconds"])
             elif cur:
