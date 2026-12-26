@@ -49,10 +49,11 @@ Precisa de Windows 10 ou 11, do Guitar Rig 7 e do Discord desktop (o Discord no 
 - **Backing track.** Mostra a faixa aberta no Tape Deck, com o nome limpo: sem "backing track", "w/ vocals" e afins. As gravações temporárias do próprio Tape Deck são ignoradas.
 - **Modo plugin.** Com o Guitar Rig 7 aberto como VST3 numa DAW (REAPER, FL Studio, Ableton, Studio One, Cubase, Bitwig, Cakewalk…), mostra "🎛️ Guitar Rig 7 no REAPER".
 - **Estatísticas de prática.** Gráfico dos últimos 14 dias (ou por semana, ou por mês) com a meta do dia, sequência de dias seguidos 🔥 (vale a partir de 5 min por dia), recorde, as conquistas mais recentes, calendário dos dias tocados, presets e amps mais usados e as sessões recentes. Tudo fica no seu PC.
+- **Repertório.** Opcional: quanto tempo você passou em cada música, contado pela faixa aberta no Tape Deck ou por um preset ligado a ela, com a situação (aprendendo ou pronta) e uma anotação. Vem desligado, e os nomes ficam só no seu PC.
 - **Conquistas.** São 35, em grupos como Prática, Constância, Timbres e Estúdio. As de níveis vão do Bronze ao Diamante; há também conquistas únicas e 5 secretas, que aparecem com "?" até você destravar. Cada uma soma pontos para o seu nível de músico, e a linha do tempo mostra o dia em que saiu. A conta começa na sua primeira sessão, então o que você já tocou também vale. Quando sai uma nova, vem um aviso do Windows e um cartão no Discord por 24 horas.
 - **Metas e lembretes.** Meta do dia, meta da semana e, para quem ligar em Ajustes › Extras, um resumo semanal, um lembrete da meta na hora escolhida e um lembrete para descansar as mãos.
-- **Cópia de segurança.** Uma por dia, feita sozinha, das estatísticas, conquistas e ajustes, com restauração pela data. Em Ajustes dá para escolher uma segunda pasta, no OneDrive ou em outro disco, que protege o histórico se a pasta do programa se perder.
-- **Janela do programa.** Painel com o que está no seu perfil agora, Estatísticas, Conquistas e Ajustes, no visual escuro do programa.
+- **Cópia de segurança.** Uma por dia, feita sozinha, das estatísticas, conquistas, músicas e ajustes, com restauração pela data. Em Ajustes dá para escolher uma segunda pasta, no OneDrive ou em outro disco, que protege o histórico se a pasta do programa se perder.
+- **Janela do programa.** Painel com o que está no seu perfil agora, Estatísticas, Repertório, Conquistas e Ajustes, no visual escuro do programa.
 - **Bandeja do sistema.** Ponto verde quando está no Discord, cinza quando está esperando. Menu curto: abrir a janela, pausar por 1 hora ou até você voltar, e atualizar quando sai versão nova.
 - **Ícone próprio.** Um pedal vermelho na bandeja, na barra de tarefas e nos atalhos, diferente do ícone do Guitar Rig 7 para não confundir os dois abertos ao mesmo tempo.
 - **Robusto.** Se o Discord fechar, ele reconecta sozinho. Um arquivo corrompido não derruba nada, e só uma cópia do programa roda por vez: abrir de novo pelo atalho mostra a janela da que já está aberta.
@@ -89,6 +90,7 @@ Clique com o botão direito no ícone da bandeja, escolha **Abrir o GR7 Presence
 | `show_stats` / `show_streak` | `true` | Cartão de prática, sequência de dias |
 | `daily_goal_minutes` | `30` | Meta diária de prática, em minutos (`0` = sem meta) |
 | `weekly_goal_hours` | `0` | Meta da semana, em horas, de domingo a sábado (`0` = sem meta) |
+| `repertoire` | `false` | Guarda o nome das faixas do Tape Deck e o tempo de cada uma, para a página Repertório |
 | `notify_week` | `false` | Notificação no começo da semana com o resumo da anterior |
 | `goal_reminder_hour` | `0` | Hora (`1` a `23`) em que lembra da meta do dia, se ainda falta tempo (`0` = desligado) |
 | `rest_reminder_minutes` | `0` | Minutos seguidos com o Guitar Rig aberto até sugerir um descanso (`0` = desligado) |

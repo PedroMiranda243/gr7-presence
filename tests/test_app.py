@@ -122,7 +122,8 @@ class AchievementsInTheLoopTest(unittest.TestCase):
         self.app.paused = True                       # sem Discord neste teste
         with mock.patch.object(self.stats, "tick") as tick:
             self.app.tick()
-        tick.assert_called_with("Meu Timbre", "Bass Pro", own=True, genres=("Rock",), source="Bass", backing=True)
+        tick.assert_called_with("Meu Timbre", "Bass Pro", own=True, genres=("Rock",), source="Bass", backing=True,
+                                tracks=(), song=None)      # repertório desligado: o nome da faixa não sai daqui
 
     def test_a_broken_check_does_not_stop_the_loop(self):
         with mock.patch.object(self.app.achievements, "maybe_check", side_effect=RuntimeError("defeito")):
@@ -213,10 +214,11 @@ class GoalNoteTest(unittest.TestCase):
                                live_state_path=base / "live_state.json")
         self.notes = []
         self.app.on_note = lambda title, body: self.notes.append((title, body))
-        self.today = __import__("datetime").date.today()
+        self.today = date.today()
 
     def play(self, seconds):
-        start = __import__("time").time()
+        start = datetime.combine(self.today, datetime.min.time()).timestamp() + 12 * 3600     # meio-dia: de madrugada,
+        # antes da virada (4 h), o tempo de agora é do dia anterior, e o teste falharia só nesse horário
         self.stats.start(start, "standalone")
         self.stats._tick_at = start
         self.stats.tick("P", "A", now=start + 1)

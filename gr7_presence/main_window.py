@@ -126,6 +126,7 @@ class _Entry:
         self.key = spec.key
         self.placeholder = spec.placeholder
         self.on_change = spec.on_change
+        self.on_enter = spec.on_enter
         self.showing_placeholder = False
         self.var = tk.StringVar(value=spec.value)
         check = (window.win.register(lambda text: self.showing_placeholder or len(text) <= spec.max_len), "%P")
@@ -136,7 +137,7 @@ class _Entry:
         self.item = window.view.create_window(0, 0, anchor="w", window=self.widget)
         self.widget.bind("<FocusIn>", self._focus_in)
         self.widget.bind("<FocusOut>", self._focus_out)
-        self.widget.bind("<Return>", lambda _e: window.view.focus_set())
+        self.widget.bind("<Return>", self._enter)
         self.var.trace_add("write", self._changed)
         if not spec.value:
             self._show_placeholder()
@@ -162,7 +163,12 @@ class _Entry:
                     self.placeholder = spec.placeholder
                     self._show_placeholder()
         finally:
-            self.placeholder, self.on_change = spec.placeholder, spec.on_change
+            self.placeholder, self.on_change, self.on_enter = spec.placeholder, spec.on_change, spec.on_enter
+
+    def _enter(self, _event) -> None:
+        self.window.view.focus_set()
+        if self.on_enter:
+            self.on_enter()
 
     def _focus_in(self, _event) -> None:
         if self.showing_placeholder:
@@ -416,6 +422,14 @@ class MainWindow:
             self.view.itemconfigure(entry.item, width=round((spec.w - 24) * self.scale))
         for key in [k for k in self._entries if k not in keep]:
             self._entries.pop(key).destroy()
+
+    def edit(self, key: str) -> None:
+        """Desenha a página e põe o cursor num campo dela (a pessoa pediu para escrever ali)."""
+        self.render_page()
+        entry = self._entries.get(key)
+        if entry:
+            self._focus_target(("entry", key))
+            entry.widget.icursor("end")
 
     def field_focus(self, key: str | None) -> None:
         handler = getattr(self.page, "focus_field", None)
@@ -675,17 +689,24 @@ class MainWindow:
         if area == "entry":
             self._kb = None
             self._draw_ring()
+            spec = next((f for f in self._page.fields if f.key == key), None) if self._page else None
+            if spec:
+                self._scroll_to(spec.y, spec.y + spec.h)
             self._entries[key].widget.focus_set()
             return
         self._kb = target
         {"rail": self.rail, "side": self.side}.get(area, self.view).focus_set()
         region = self._region_of(target)
-        if area == "page" and region and self._page:   # rola até o controle, se ele estiver fora da vista
-            top, view_h = self.view.canvasy(0), self.view.winfo_height()
-            if region.y0 * self.scale < top or region.y1 * self.scale > top + view_h:
-                self.view.yview_moveto(max(0.0, (region.y0 - 20) * self.scale / max(1, self._page.image.height)))
-                self._update_thumb()
+        if area == "page" and region and self._page:
+            self._scroll_to(region.y0, region.y1)
         self._draw_ring()
+
+    def _scroll_to(self, y0: float, y1: float) -> None:
+        """Rola até um controle da página, se ele estiver fora da vista."""
+        top, view_h = self.view.canvasy(0), self.view.winfo_height()
+        if y0 * self.scale < top or y1 * self.scale > top + view_h:
+            self.view.yview_moveto(max(0.0, (y0 - 20) * self.scale / max(1, self._page.image.height)))
+            self._update_thumb()
 
     def _region_of(self, target: tuple[str, str] | None) -> K.Region | None:
         if not target:

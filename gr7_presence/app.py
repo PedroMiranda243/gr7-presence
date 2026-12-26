@@ -12,8 +12,8 @@ from typing import Callable
 
 from . import achievement_view, files, reminders
 from .achievements import AchievementTracker, Unlock
-from .backup import ACHIEVEMENTS, CONFIG, STATS, Backups
-from .config import ACHIEVEMENTS_PATH, DATA_DIR, Config, turn_hour, whole
+from .backup import ACHIEVEMENTS, CONFIG, REPERTOIRE, STATS, Backups
+from .config import ACHIEVEMENTS_PATH, DATA_DIR, REPERTOIRE_PATH, Config, turn_hour, whole
 from .assets import AssetResolver
 from .detector import Detector, Target, file_version
 from .discord_ipc import DiscordError, DiscordIPC
@@ -22,6 +22,7 @@ from .i18n import Translator, format_time
 from .live import LivePresetReader, loaded_tracks
 from .preset_library import PresetLibrary
 from .presence import build_activity, build_cards
+from .repertoire import Repertoire
 from .stats import Stats
 from .updates import Release, UpdateChecker
 
@@ -46,8 +47,9 @@ class PresenceApp:
         # Ao lado do stats.json (em dados\ no programa; na pasta temporária nos testes).
         self.achievements = AchievementTracker(achievements_path or stats.path.with_name(ACHIEVEMENTS_PATH.name),
                                                stats, self._goal_minutes)
+        self.repertoire = Repertoire(stats.path.with_name(REPERTOIRE_PATH.name))
         self.backups = Backups(stats.path.parent, lambda: str(config["backup_folder"] or ""),
-                               locks=(stats.file_lock, self.achievements.file_lock))
+                               locks=(stats.file_lock, self.achievements.file_lock, self.repertoire.file_lock))
         self.reminders = reminders.Reminders(stats.path.with_name("avisos.json"))
         self.reader = reader or PresetReader()
         self.library = library or PresetLibrary()
@@ -138,6 +140,7 @@ class PresenceApp:
                 self.assets = AssetResolver(self.config["client_id"])
         self._check_updates()
         self._check_backup()
+        self.repertoire.save_if_due()     # se a última gravação das músicas falhou
 
         target = self.detector.find()
         if not _same_target(target, self._target):
@@ -164,11 +167,12 @@ class PresenceApp:
             return
 
         preset, tracks, rack_state = self._current_state(target)
+        names, song = self._playing_songs(preset, tracks, rack_state)
         if rack_state or not preset:   # rack vazio/montado na hora: não conta tempo para o preset antigo
-            self.stats.tick(None, None, backing=bool(tracks))
+            self.stats.tick(None, None, backing=bool(tracks), tracks=names)
         else:
             self.stats.tick(preset.name, preset.amp, own=preset.is_factory is False, genres=tuple(preset.genres),
-                            source=preset.input_source, backing=bool(tracks))
+                            source=preset.input_source, backing=bool(tracks), tracks=names, song=song)
         self.stats.save_if_due()
         self.last_state = (preset, target, tracks, rack_state)
         self._check_goal()
@@ -194,6 +198,26 @@ class PresenceApp:
         if self.config["check_updates"] and self.updates.due():
             self.updates.check_in_background(self._update_found)
 
+    def _playing_songs(self, preset: PresetInfo | None, tracks: list[str],
+                       rack_state: str | None) -> tuple[tuple[str, ...], str | None]:
+        """Com o repertório ligado, as faixas abertas, pelo nome, e a música que conta pelo preset quando não há
+        faixa nenhuma. Desligado, nada: nem o nome da faixa sai daqui."""
+        if not self.config["repertoire"]:
+            return (), None
+        if tracks or rack_state or not preset:
+            return tuple(tracks), None
+        return (), self.repertoire.song_for_preset(preset.name)
+
+    def has_songs(self) -> bool:
+        """Se o repertório guardou algo: ao desligar, a janela pergunta o que fazer com isso."""
+        return bool(self.repertoire.songs()) or any(s.get("tracks") for s in self.stats.snapshot())
+
+    def forget_songs(self) -> None:
+        """Apaga as músicas e os nomes das faixas (a pessoa desligou o repertório e escolheu apagar)."""
+        self.stats.forget_songs()
+        self.repertoire.clear()
+        log.info("Repertório apagado")
+
     def _check_backup(self) -> None:
         try:
             self.backups.run_if_due()
@@ -201,9 +225,9 @@ class PresenceApp:
             log.exception("Falha na cópia de segurança")
 
     def restore(self, name: str) -> None:
-        """Volta as estatísticas, as conquistas e os ajustes para os de uma cópia (a janela chama). O que está
-        valendo vira uma cópia antes, então dá para desfazer. BackupError ou OSError se não der, e então as
-        estatísticas ficam como estavam."""
+        """Volta as estatísticas, as conquistas, as músicas e os ajustes para os de uma cópia (a janela chama). O
+        que está valendo vira uma cópia antes, então dá para desfazer. BackupError ou OSError se não der, e
+        então as estatísticas ficam como estavam."""
         data = self.backups.read(name)           # confere tudo antes de mexer em qualquer coisa
         self.stats.save()                        # com o que foi tocado até agora
         self.backups.make(force=True)
@@ -212,6 +236,8 @@ class PresenceApp:
         self.stats.replace(data[STATS]["sessions"])
         if ACHIEVEMENTS in data:                 # depois do histórico: a conta das conquistas parte dele
             self.achievements.replace(data[ACHIEVEMENTS])
+        if REPERTOIRE in data:                   # cópia de antes da 1.7.0 não tem músicas: ficam as de agora
+            self.repertoire.replace(data[REPERTOIRE])
         log.info("Dados restaurados da cópia %s", name)
         self.backups.sync_in_background()
 

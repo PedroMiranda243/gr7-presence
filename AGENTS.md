@@ -77,12 +77,14 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `single_instance.py` | Uma cópia por vez; a segunda pede para a primeira mostrar a janela | — |
 | `stats.py` | Sessões de prática e os números das estatísticas (barras, sequência) | Desenhar |
 | `backup.py` | As cópias de segurança: uma por dia em `dados\copias\`, a segunda pasta, a limpeza das antigas e a leitura conferida de uma cópia | Trocar os dados do programa (`PresenceApp.restore`) |
+| `repertoire.py` | As músicas da pessoa (faixas, presets, situação, anotação) em `dados\repertorio.json`, e o tempo de cada uma, calculado das sessões | Desenhar; saber qual faixa está aberta |
 | `reminders.py` | Os avisos dos Extras: quando avisar (resumo da semana, lembrete da meta e de descanso), os textos e o que já foi avisado, em `dados\avisos.json` | Mandar o aviso (`app.on_note`) |
 | `achievements.py` | O catálogo das conquistas, a conta a partir das sessões, os pontos e o registro em `dados\conquistas.json` | Desenhar, avisar ou falar com o Discord |
 | `achievement_view.py` | O que se mostra de uma conquista: nome com nível, números, cor da medalha, as frases do aviso, do cartão do Discord e do destaque do Painel | Desenhar, mandar o aviso ou falar com o Discord |
 | `main_window.py` | A janela principal: barra lateral, rolagem, cliques, barra de título escura | Desenhar o conteúdo das páginas |
 | `dashboard_page.py` | A página Painel: o preset no palco, o cartão no perfil agora, meta e conexões | Decidir o cartão (lê `app.showing`) |
 | `stats_page.py` | A página Estatísticas, desenhada numa imagem, com a linha de 5 conquistas | Calcular os números (`stats.py`) |
+| `repertoire_page.py` | A página Repertório: ligar, a música aberta agora, as faixas novas e as músicas, com as opções de cada uma na própria lista | Somar o tempo (`repertoire.py`) |
 | `achievements_page.py` | A página Conquistas: o nível de músico, uma medalha por conquista, a linha do tempo; e as medalhas da linha das Estatísticas | Calcular as conquistas (`achievements.py`) |
 | `settings_page.py` | A página Ajustes: as opções do `config.json` e a prévia do cartão | Montar o cartão (usa `presence.py`) |
 | `ui_kit.py` | Cores, fontes e peças da direção "Palco", desenhadas com o Pillow | Usar o Tkinter |
@@ -258,8 +260,8 @@ hora de verdade usa o relógio: Coruja, Natal, sexta-feira 13 e o "hoje, 20:15" 
 
 **"Acesso negado" ao gravar um arquivo de `dados\`.** No Windows, o `os.replace` falha se outra thread estiver
 com o arquivo aberto, mesmo só lendo. A janela copia e restaura enquanto o loop salva a cada minuto: quem lê
-ou troca o `stats.json` ou o `conquistas.json` fora do loop segura o `file_lock` do `Stats` e do
-`AchievementTracker`. A mesma trava impede o loop de gravar o histórico antigo por cima do restaurado.
+ou troca o `stats.json`, o `conquistas.json` ou o `repertorio.json` fora do loop segura o `file_lock` do `Stats`, do
+`AchievementTracker` e do `Repertoire`. A mesma trava impede o loop de gravar o histórico antigo por cima do restaurado.
 
 **O histórico recomeçou do zero, sem arquivo estragado nenhum.** Até a 1.6.0, qualquer erro ao abrir o
 `stats.json` era tratado como arquivo corrompido, inclusive um "Acesso negado" de um instante (antivírus,
@@ -267,6 +269,18 @@ OneDrive, Bloco de Notas). "Não consegui ler" não é "não existe": leia e gra
 e, se mesmo assim falhar, não grave por cima (`_unread` no `Stats` e no `AchievementTracker`). O mesmo vale para o
 conteúdo: um campo com o tipo errado dá erro em toda volta do loop, então `clean_session` e o `_fit` do
 `config.py` conferem os tipos na entrada.
+
+**Nome de faixa ou de música no log.** O log é o que a pessoa manda quando pede ajuda, e o nome do que ela toca é
+dela. O nome só sai do `live.py` para as `sessions` com o repertório ligado (`PresenceApp._playing_songs`), e nem ele nem
+o conteúdo do `repertorio.json` entram numa mensagem de erro. O `test_names_never_reach_the_log` confere.
+
+**A música perdeu o tempo que veio do preset.** O tempo por faixa é gravado pelo nome da faixa e só vira tempo de música ao
+ler: juntar ou soltar uma faixa leva o tempo junto. O tempo por preset é o contrário, gravado já com o id da música: um
+preset pode ser ligado depois a uma segunda música, e aí não dá mais para saber de quem era o tempo.
+
+**Teste que falha só de madrugada.** Antes da virada (4 h), o tempo de agora é do dia anterior, e um teste que usa
+`time.time()` com `date.today()` falha só nesse horário (na CI, que usa UTC, isso é das 21 h à 1 h no Brasil). Nos testes,
+ponha a sessão ao meio-dia.
 
 **Pausei e o cartão continuou no perfil.** O `_last_activity` do `app.py` não diz se há um cartão no perfil: ele
 também é zerado para mandar o cartão de novo (pausa, opção mudada). Quem sabe é o `_on_profile`.

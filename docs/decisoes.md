@@ -229,3 +229,24 @@ espalha arquivos pelo PC da pessoa. Enviar para a nuvem: exigiria conta e tirari
 
 **Preço.** Quem não escolhe a segunda pasta continua sem proteção contra perder a pasta do programa; a tela
 diz isso. A cópia do dia é feita na primeira volta do loop, então a prática de hoje entra na de amanhã.
+
+## D13. O repertório parte da faixa do Tape Deck e guarda o nome só de quem ligar
+
+**Situação.** O programa somava o tempo por preset, e não por música. Muita gente não cria um preset com o nome da
+música; quem toca junto com uma gravação abre a faixa no Tape Deck. Até a 1.6.0, o nome da faixa ia para o cartão do
+Discord e não era guardado em lugar nenhum, de propósito.
+
+**Decisão.** Uma página de músicas, que vem desligada, contada pela faixa aberta.
+- **O nome da faixa só é gravado com o repertório ligado**, em `dados\`, e nunca vai para o log. Ao desligar, a pessoa
+  escolhe entre guardar e apagar.
+- **A pessoa é quem cria a música.** Faixa com 5 minutos ou mais vira sugestão, com "Adicionar" e "Ignorar". Entrar
+  sozinha encheria a lista de faixas abertas por curiosidade.
+- **Uma faixa é de uma música só; uma música pode ter várias faixas** (a normal e a mais lenta). O tempo por faixa é
+  guardado cru e somado ao ler, então juntar e soltar refaz a conta.
+- **O preset conta só sem faixa aberta, e só se estiver ligado a uma música.** Ligado a duas, o programa não chuta.
+
+**Alternativas.** Contar pelo nome do preset: não serve para quem não cria presets por música. Reconhecer a música pelo
+som: exigiria captar o áudio e consultar um serviço.
+
+**Preço.** O tempo é com a faixa aberta, e não com ela tocando: o Guitar Rig não conta isso para ninguém, e a tela diz.
+Antes de ligar não há histórico por música, e o tempo que um preset somou para uma música apagada não volta.

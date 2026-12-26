@@ -40,7 +40,7 @@ def _day(ts: float) -> str:
 
 
 # ---- o que vem do disco -------------------------------------------------------------------------------
-TIMES = ("presets", "amps", "own", "genres", "sources")     # nome -> segundos
+TIMES = ("presets", "amps", "own", "genres", "sources", "tracks", "songs")     # nome -> segundos
 FIRST_START, LAST_START = 2 * 86400, 4_102_444_800          # de 1970 a 2100: fora disso o Windows recusa a data
 
 
@@ -242,10 +242,12 @@ class Stats:
         log.info("Sessão iniciada (%s%s)", mode, f" em {host}" if host else "")
 
     def tick(self, preset: str | None, amp: str | None, now: float | None = None, *, own: bool = False,
-             genres: tuple[str, ...] | list[str] = (), source: str | None = None, backing: bool = False) -> None:
+             genres: tuple[str, ...] | list[str] = (), source: str | None = None, backing: bool = False,
+             tracks: tuple[str, ...] = (), song: str | None = None) -> None:
         """Soma o tempo desde o último passo. Para as conquistas (a partir da 1.5.0), também guarda o tempo
         com preset próprio (`own`), por gênero, por fonte (guitarra, baixo) e com faixa aberta no Tape
-        Deck (`backing`). Da faixa só o tempo, nunca o nome."""
+        Deck (`backing`). Da faixa só o tempo; o nome (`tracks`) só chega aqui com o repertório ligado, e
+        `song` é a música (o id) que conta pelo preset quando não há faixa."""
         if not self.current:
             return
         now = now or time.time()
@@ -274,6 +276,21 @@ class Stats:
                 sources[source] = sources.get(source, 0.0) + dt
             if backing:
                 cur["backing"] = cur.get("backing", 0.0) + dt
+            for track in tracks:     # duas abertas dividem o tempo: a soma nunca passa do que foi tocado
+                by_track = cur.setdefault("tracks", {})
+                by_track[track] = by_track.get(track, 0.0) + dt / len(tracks)
+            if song:
+                by_song = cur.setdefault("songs", {})
+                by_song[song] = by_song.get(song, 0.0) + dt
+
+    def forget_songs(self) -> None:
+        """Apaga de todas as sessões o que o repertório guardou (os nomes das faixas). O tempo tocado fica."""
+        with self.file_lock:
+            with self._lock:
+                self.sessions = [{k: v for k, v in s.items() if k not in ("tracks", "songs")} for s in self.sessions]
+                for key in ("tracks", "songs"):
+                    (self.current or {}).pop(key, None)
+            self._autosave()
 
     def end(self) -> None:
         with self._lock:
@@ -289,7 +306,12 @@ class Stats:
     def snapshot(self) -> list[dict]:
         """Cópia de todas as sessões, com a que está acontecendo agora no fim."""
         with self._lock:
-            return list(self.sessions) + ([dict(self.current)] if self.current else [])
+            return list(self.sessions) + ([self._copy(self.current)] if self.current else [])
+
+    @staticmethod
+    def _copy(session: dict) -> dict:
+        """A sessão de agora sem dividir nada com o loop, que segue somando enquanto a janela lê."""
+        return {k: dict(v) if isinstance(v, dict) else v for k, v in session.items()}
 
     def today(self) -> date:
         """O dia de prática de agora: às 2 h da manhã, com a virada às 4 h, ainda é ontem."""
@@ -310,8 +332,7 @@ class Stats:
 
     def summary(self, top: int = 5, recent: int = 8, today: date | None = None) -> Summary:
         today = today or self.today()
-        with self._lock:
-            sessions = list(self.sessions) + ([dict(self.current)] if self.current else [])
+        sessions = self.snapshot()
         days = self.day_totals(sessions)
         presets: Counter = Counter()
         amps: Counter = Counter()
