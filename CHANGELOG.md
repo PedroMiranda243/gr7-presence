@@ -19,6 +19,10 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
   - O tempo é com a faixa **aberta**: o programa não sabe se ela está tocando. E só conta a partir do dia em que você ligar.
   - Os nomes ficam só no seu PC, na pasta do programa e nas suas cópias de segurança. Ao desligar, você escolhe se guarda
     ou apaga.
+- **Músicas mais tocadas nas Estatísticas.** Com o repertório ligado, elas aparecem ao lado dos amplificadores, no período
+  que você escolher (14 dias, 16 semanas ou tudo).
+- **Anotações da sessão.** Nas sessões recentes das Estatísticas, o lápis abre um campo para escrever o que você praticou ou
+  onde parou. Funciona mesmo com o repertório desligado.
 - **As cópias de segurança levam as músicas também.** Uma cópia feita antes desta versão não tem músicas; restaurar uma
   delas deixa as suas como estão.
 

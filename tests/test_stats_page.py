@@ -1,4 +1,5 @@
 import tempfile
+import tkinter as tk
 import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -8,7 +9,9 @@ from PIL import ImageColor
 
 from gr7_presence.achievements import unlocks
 from gr7_presence.i18n import Translator
-from gr7_presence.stats import Stats
+from gr7_presence.main_window import MainWindow
+from gr7_presence.repertoire import Song
+from gr7_presence.stats import Stats, clean_session
 from gr7_presence import ui_kit as K
 from gr7_presence.stats_page import (CAL_GAP, CAL_LEFT, CAL_WEEKS, CHART_W_BASE, StatsPage, calendar_grid, level,
                                      nice_ticks)
@@ -174,7 +177,8 @@ class StatsPageTest(unittest.TestCase):
         page, r = self.render(make_stats(self))
         changed = []
         page.on_change = lambda: changed.append(page.period)
-        self.assertEqual([reg.key for reg in r.regions], ["days", "weeks", "all", "see_all"])
+        self.assertEqual([reg.key for reg in r.regions if not reg.key.startswith("pen:")],
+                         ["days", "weeks", "all", "see_all"])
         r.regions[1].action()
         self.assertEqual((page.period, changed), ("weeks", ["weeks"]))
         r.regions[1].action()                      # de novo no mesmo: não redesenha à toa
@@ -213,6 +217,147 @@ class StatsPageTest(unittest.TestCase):
         facts = page._facts(page._collect(), Translator("pt"))
         self.assertEqual(facts[0][0], "3 dias seguidos")
         self.assertEqual(facts[0][1], "tocando. É o seu recorde!")
+
+
+class NoteTest(unittest.TestCase):
+    """O lápis das sessões recentes: abre um campo na própria linha, com o repertório ligado ou não."""
+
+    def setUp(self):
+        self.stats = make_stats(self, 6)
+        self.stats.sessions.reverse()                      # como no programa: a mais nova no fim
+        self.page = StatsPage(self.stats, lambda: 30, today=lambda: TODAY)
+        self.starts = [s["start"] for s in reversed(self.stats.sessions)]
+
+    def render(self, width=882, scale=1.0, lang="pt"):
+        return self.page.render(width, scale, Translator(lang))
+
+    def click(self, key: str):
+        next(r for r in self.render().regions if r.key == key).action()
+
+    def note(self, i: int) -> str | None:
+        saved = Stats(self.stats.path).sessions if self.stats.path.exists() else self.stats.sessions
+        return next(s.get("note") for s in saved if s["start"] == self.starts[i])
+
+    def write(self, text: str):
+        self.render().fields[0].on_change(text)
+
+    def test_write_and_save(self):
+        self.assertEqual([r.key for r in self.render().regions if r.key.startswith("pen:")],
+                         [f"pen:{s}" for s in self.starts[:5]])
+        before = self.render().height
+        self.click(f"pen:{self.starts[1]}")
+        self.write("  Solo a 80 %  ")
+        self.assertIsNone(self.note(1))                    # espera a pessoa parar de digitar
+        self.click("note_save")
+        self.assertEqual(self.note(1), "Solo a 80 %")
+        self.assertEqual(self.render().fields, [])
+        self.assertGreater(self.render().height, before)   # a anotação aparece embaixo do preset
+
+    def test_enter_pencil_and_another_session_save_too(self):
+        self.click(f"pen:{self.starts[0]}")
+        self.write("Uma")
+        self.render().fields[0].on_enter()
+        self.click(f"pen:{self.starts[1]}")
+        self.write("Duas")
+        self.click(f"pen:{self.starts[1]}")
+        self.assertIsNone(self.page.noting)
+        self.click(f"pen:{self.starts[2]}")
+        self.write("Três")
+        self.click(f"pen:{self.starts[3]}")
+        self.assertEqual([self.note(i) for i in range(4)], ["Uma", "Duas", "Três", None])
+        self.assertEqual(self.render().fields[0].value, "")
+
+    def test_leaving_keeps_the_text(self):
+        for i, leave in enumerate((lambda: self.page.focus_field(None), self.page.flush, self.page.on_show)):
+            self.click(f"pen:{self.starts[i]}")
+            self.write("Texto")
+            leave()
+            self.assertEqual(self.note(i), "Texto")
+
+    def test_erase(self):
+        self.stats.set_note(self.starts[0], "Velha")
+        self.click(f"pen:{self.starts[0]}")
+        self.assertEqual(self.render().fields[0].value, "Velha")
+        self.write(" ")
+        self.click("note_save")
+        self.assertNotIn("note", self.stats.sessions[-1])
+
+    def test_session_going_on(self):
+        """A de agora também se anota, e a anotação sobrevive ao loop, ao fim da sessão e a um reinício."""
+        start = datetime(TODAY.year, TODAY.month, TODAY.day, 22).timestamp()
+        self.stats.start(start, "standalone")
+        self.stats._tick_at = start
+        self.stats.tick("Riff", "Plex", start + 5)
+        self.click(f"pen:{start}")
+        self.write("Começo limpo")
+        self.click("note_save")
+        self.stats.tick("Riff", "Plex", start + 10)
+        self.stats.end()                                   # 10 segundos: sem a anotação, seria descartada
+        again = Stats(self.stats.path)
+        self.assertEqual((again.sessions[-1]["note"], again.sessions[-1]["seconds"]), ("Começo limpo", 10.0))
+        again.start(start, "standalone")
+        self.assertEqual(again.current["note"], "Começo limpo")
+
+    def test_wrong_type_in_the_file(self):
+        raw = {"start": self.starts[0], "seconds": 60, "note": 5}
+        self.assertNotIn("note", clean_session(raw))
+        self.assertEqual(clean_session({**raw, "note": "ok"})["note"], "ok")
+
+    def test_draws_everywhere(self):
+        self.stats.set_note(self.starts[1], "Uma anotação comprida, com tudo que faltou fazer nesse dia. " * 4)
+        self.page.noting = self.starts[0]
+        for songs in (None, [], [Song("a", "Uma")]):
+            self.page.songs = lambda: songs
+            for width, scale, lang in ((782, 1.0, "en"), (882, 1.25, "pt"), (1042, 1.5, "pt"), (1842, 1.0, "en"), (882, 2.0, "pt")):
+                with self.subTest(songs=songs, width=width, scale=scale):
+                    r = self.render(width, scale, lang)
+                    self.assertEqual(r.image.size, (round(width * scale), round(r.height * scale)))
+                    for b in r.regions:
+                        self.assertTrue(0 <= b.x0 < b.x1 <= width and 0 <= b.y0 < b.y1 <= r.height, b.key)
+
+
+class TopSongsTest(unittest.TestCase):
+    """Músicas mais tocadas, só com o repertório ligado; as sessões recentes passam para a largura toda."""
+
+    def test_follows_the_period(self):
+        stats = make_stats(self, 30)
+        stats.sessions[2]["tracks"] = {"Faixa A": 600.0}
+        stats.sessions[20]["tracks"] = {"Faixa B": 900.0}
+        songs = [Song("a", "Música A", tracks=("Faixa A",)), Song("b", "Música B", tracks=("Faixa B",))]
+        page = StatsPage(stats, lambda: 30, today=lambda: TODAY, songs=lambda: songs)
+        self.assertEqual(page._collect()["songs"], [("Música A", 600.0)])
+        page.set_period("all")
+        self.assertEqual(page._collect()["songs"], [("Música B", 900.0), ("Música A", 600.0)])
+
+    def test_off_keeps_the_page_as_it_was(self):
+        stats = make_stats(self)
+        off = StatsPage(stats, lambda: 30, today=lambda: TODAY)
+        on = StatsPage(stats, lambda: 30, today=lambda: TODAY, songs=lambda: [])
+        self.assertIsNone(off._collect()["songs"])
+        t = Translator("pt")
+        self.assertGreater(on.render(882, 1.0, t).height, off.render(882, 1.0, t).height)
+
+
+class NoteInTheWindowTest(unittest.TestCase):
+    def test_pencil_puts_the_cursor_and_closing_saves(self):
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        stats = make_stats(self, 6)
+        page = StatsPage(stats, lambda: 30, today=lambda: TODAY)
+        win = MainWindow(root, [page], lambda: Translator("pt"), lambda: None)
+        self.addCleanup(lambda: win.alive and win.close())
+        root.update()
+        win.render_page()
+        start = stats.sessions[0]["start"]
+        page._toggle_note(start)
+        root.update()
+        self.assertEqual(page.focused, f"note:{start}")
+        self.assertGreater(win.view.canvasy(0), 0)         # rolou até o campo, no fim da página
+        win._entries[f"note:{start}"].widget.insert(0, "Escrita na janela")
+        root.update()
+        win.close()
+        self.assertEqual(stats.sessions[0]["note"], "Escrita na janela")
 
 
 if __name__ == "__main__":

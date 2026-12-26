@@ -131,7 +131,7 @@ para ler nunca é regravado:
 | Arquivo | Conteúdo |
 |---|---|
 | `config.json` | Opções (README › Configuração); recarregado ao salvar. Opção com o tipo errado vale o padrão, e um arquivo ilegível ganha uma cópia em `config.corrompido-<horário>.json` antes de ser regravado |
-| `stats.json` | Sessões de prática, com o tempo por dia do relógio (o dia de prática é calculado ao ler, em `practice_days`); um arquivo ilegível é guardado como `stats.corrompido-<horário>.json` |
+| `stats.json` | Sessões de prática, com o tempo por dia do relógio (o dia de prática é calculado ao ler, em `practice_days`) e a anotação da pessoa (`note`), se houver; um arquivo ilegível é guardado como `stats.corrompido-<horário>.json` |
 | `live_state.json` | Último preset lido na tela, para sobreviver a um reinício com o Guitar Rig minimizado |
 | `copias\` | As cópias de segurança (`gr7-copia-<data>-<hora>.zip`, com `stats.json`, `conquistas.json`, `repertorio.json` e `config.json`): as 14 últimas e uma por mês, por 12 meses |
 | `repertorio.json` | As músicas (nome, situação, faixas, presets ligados, anotação) e as faixas ignoradas. O tempo não fica aqui: ele vem das sessões do `stats.json`. Só existe para quem usou o repertório |
