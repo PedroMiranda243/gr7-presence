@@ -22,6 +22,7 @@ DATA_DIR = PROJECT_DIR / "dados"
 CONFIG_PATH = DATA_DIR / "config.json"
 STATS_PATH = DATA_DIR / "stats.json"
 ACHIEVEMENTS_PATH = DATA_DIR / "conquistas.json"   # as conquistas já destravadas (achievements.py)
+REPERTOIRE_PATH = DATA_DIR / "repertorio.json"     # as músicas da pessoa (repertoire.py)
 LOG_PATH = DATA_DIR / "gr7_presence.log"
 
 MAX_TURN_HOUR = 6   # depois disso já é manhã, e tocar cedo contaria para o dia anterior
@@ -47,8 +48,10 @@ DEFAULTS: dict = {
     "daily_goal_minutes": 30,
     # Meta da semana, em horas (0 = sem meta). A semana começa no domingo. É uma segunda barra no Painel.
     "weekly_goal_hours": 0,
-    # Extras, desligados até a pessoa ligar: o resumo no começo da semana; a hora (1 a 23) em que lembra da
-    # meta do dia, se ainda falta tempo; e depois de quantos minutos seguidos sugere descansar (0 = desligado).
+    # Extras, desligados até a pessoa ligar: o repertório, que guarda o nome das faixas do Tape Deck e o tempo de
+    # cada uma; o resumo no começo da semana; a hora (1 a 23) em que lembra da meta do dia, se ainda falta tempo;
+    # e depois de quantos minutos seguidos sugere descansar (0 = desligado).
+    "repertoire": False,
     "notify_week": False,
     "goal_reminder_hour": 0,
     "rest_reminder_minutes": 0,

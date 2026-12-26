@@ -1,4 +1,4 @@
-"""Cópias de segurança das estatísticas, das conquistas e dos ajustes.
+"""Cópias de segurança das estatísticas, das conquistas, do repertório e dos ajustes.
 
 Uma por dia em que algo mudou, num zip em `dados\\copias\\`. Isso protege de um arquivo estragado, mas não
 de perder a pasta do programa: para isso há a segunda pasta, que a pessoa escolhe nos Ajustes (no OneDrive
@@ -25,8 +25,8 @@ from typing import Callable, Iterable
 
 log = logging.getLogger(__name__)
 
-STATS, ACHIEVEMENTS, CONFIG = "stats.json", "conquistas.json", "config.json"
-FILES = (STATS, ACHIEVEMENTS, CONFIG)
+STATS, ACHIEVEMENTS, REPERTOIRE, CONFIG = "stats.json", "conquistas.json", "repertorio.json", "config.json"
+FILES = (STATS, ACHIEVEMENTS, REPERTOIRE, CONFIG)
 KEEP_LAST = 14
 KEEP_MONTHS = 12
 RETRY_SECONDS = 10 * 60
@@ -76,6 +76,8 @@ def _check(name: str, raw: bytes) -> dict:
         raise ValueError(f"{name} sem a lista de sessões")
     if name == ACHIEVEMENTS and not isinstance(data.get("unlocked"), dict):
         raise ValueError(f"{name} sem as marcas")
+    if name == REPERTOIRE and not isinstance(data.get("songs"), list):
+        raise ValueError(f"{name} sem a lista de músicas")
     return data
 
 
@@ -86,7 +88,7 @@ class Backups:
         self.dir = self.data_dir / "copias"
         self.extra = extra                      # a segunda pasta, ou "" (a opção `backup_folder`)
         self.now = now
-        # As travas de quem grava os arquivos (Stats e AchievementTracker). No Windows, gravar por cima de um
+        # As travas de quem grava os arquivos (Stats, AchievementTracker e Repertoire). No Windows, gravar por cima de um
         # arquivo que outra thread está lendo dá "Acesso negado", e o loop perderia a gravação.
         self.locks = tuple(locks)
         self.problem: str | None = None         # da segunda pasta: "missing" (não achei) ou "write" (não gravou)

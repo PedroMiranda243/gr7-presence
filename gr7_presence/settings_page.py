@@ -79,8 +79,12 @@ class SettingsPage:
 
     def __init__(self, config, stats, library=None, app_state: Callable[[], tuple | None] = lambda: None,
                  autostart=autostart_mod, open_path: Callable[[object], None] = os.startfile, achievements=None, backups=None,
-                 restore: Callable[[str], None] | None = None, pick_folder: Callable[..., str] = ask_folder):
+                 restore: Callable[[str], None] | None = None, pick_folder: Callable[..., str] = ask_folder,
+                 forget_songs: Callable[[], None] = lambda: None, has_songs: Callable[[], bool] = lambda: False):
         self.config = config
+        self.forget_songs = forget_songs   # PresenceApp.forget_songs: apaga as músicas e os nomes das faixas
+        self.has_songs = has_songs
+        self._leaving_songs = False        # desligou o repertório, e falta dizer se guarda ou apaga as músicas
         self.backups = backups             # as cópias de segurança; sem elas (testes), a seção não aparece
         self.restore = restore             # PresenceApp.restore
         self.pick_folder = pick_folder
@@ -290,6 +294,7 @@ class SettingsPage:
         if self.config["goal_reminder_hour"]:      # ligado e sem efeito: aí é um erro, em Brasa
             needs = Bad(needs)
         rows_extras = [
+            self._repertoire_row(t),
             self._switch_row(t, "notify_week", t("set_week_note"), t("set_week_note_hint")),
             self._number_row(t, "goal_reminder_hour", "set_goal_reminder", REMINDER_HOURS, 23, "set_off",
                              lambda n: t("hour_label", n=n), hint=None if goal else needs),
@@ -388,6 +393,31 @@ class SettingsPage:
                 x += bw + 8
         return label, hint, sum(widths) + 8 * (len(buttons) - 1), 34, draw
 
+    # ---- repertório ----
+    def _repertoire_row(self, t):
+        if self._leaving_songs:
+            return self._buttons_row(t("set_repertoire_ask"), t("set_repertoire_ask_hint"), [
+                (t("rep_remove_cancel"), lambda: self._leave_songs(None)),
+                (t("set_repertoire_erase"), lambda: self._leave_songs(True)),
+                (t("set_repertoire_keep"), lambda: self._leave_songs(False))])
+        return self._switch_row(t, "repertoire", t("set_repertoire"), t("set_repertoire_hint"), toggle=self._toggle_songs)
+
+    def _toggle_songs(self) -> None:
+        if self.config["repertoire"] and self.has_songs():
+            self._leaving_songs = True
+            self.on_change()
+        else:
+            self._toggle("repertoire")
+
+    def _leave_songs(self, erase: bool | None) -> None:
+        """Desliga o repertório e guarda ou apaga as músicas; com None, a pessoa desistiu, e ele segue ligado."""
+        self._leaving_songs = False
+        if erase is not None:
+            self._set("repertoire", False)     # antes de apagar: o loop não grava mais nenhum nome depois
+            if erase:
+                self.forget_songs()
+        self.on_change()
+
     def _advanced_row(self, t):
         return self._buttons_row(t("set_advanced"), t("set_advanced_hint", version=__version__), [
             (t("set_open_config"), self._open_config), (t("set_open_logs"), lambda: self.open_path(DATA_DIR))])
@@ -395,7 +425,7 @@ class SettingsPage:
     # ---- cópia de segurança ----
     def on_show(self) -> None:
         """A página abriu: relê a segunda pasta (noutra thread) e esquece o que foi dito da última vez."""
-        self._restoring, self._backup_note = None, {}
+        self._restoring, self._backup_note, self._leaving_songs = None, {}, False
         if self.backups is not None:
             self.backups.sync_in_background()
 

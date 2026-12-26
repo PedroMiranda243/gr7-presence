@@ -118,7 +118,8 @@ class TrayOpensMainWindowTest(unittest.TestCase):
         ui._show_stats()
         first = ui._main_window
         self.assertTrue(first.alive)
-        self.assertEqual([p.key for p in first.pages], ["dashboard", "stats", "achievements", "settings", "update"])
+        self.assertEqual([p.key for p in first.pages], ["dashboard", "stats", "repertoire", "achievements",
+                                                       "settings", "update"])
         self.assertIs(first.by_key["achievements"].tracker, app.achievements)
         ui._show_stats()
         self.assertIs(ui._main_window, first)     # a mesma janela volta para a frente

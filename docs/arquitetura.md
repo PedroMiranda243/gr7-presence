@@ -49,7 +49,9 @@ A cada 5 segundos, o `app.tick()`:
    - os arquivos de áudio abertos pelo processo dão a faixa do Tape Deck.
 4. Soma o tempo nas estatísticas (`dados\stats.json`, salvo a cada minuto e no fim da sessão). Para as
    conquistas, a sessão guarda também o tempo com preset próprio, por gênero, por fonte (guitarra,
-   baixo) e com faixa aberta no Tape Deck (só o tempo, nunca o nome da faixa).
+   baixo) e com faixa aberta no Tape Deck (só o tempo). Com o repertório ligado (`_playing_songs`), guarda
+   também o tempo de cada faixa, pelo nome, ou, sem faixa aberta, o da música ligada ao preset. O
+   `repertoire.py` junta isso por música quando a janela pede.
    A cada minuto, e quando uma sessão termina, o `AchievementTracker` (`achievements.py`) refaz a
    conta das conquistas a partir das sessões e registra o que foi destravado. As novas viram um aviso
    na bandeja (`on_note`; várias de uma vez, um aviso só; na primeira vez depois de atualizar, um só
@@ -92,7 +94,7 @@ thread mexe em widget do tkinter.
 ## A janela principal
 
 Uma janela só (`main_window.py`), com uma barra lateral e uma página para cada assunto: Painel,
-Estatísticas, Conquistas e Ajustes (e Atualização, quando há versão nova). Cada página tem
+Estatísticas, Repertório, Conquistas e Ajustes (e Atualização, quando há versão nova). Cada página tem
 `render(largura, escala, t)` e devolve uma imagem do Pillow com as áreas clicáveis. O Tkinter só mostra
 essa imagem num `Canvas`, rola com a roda do mouse, repassa os cliques e redesenha a cada 10 segundos.
 
@@ -131,7 +133,8 @@ para ler nunca é regravado:
 | `config.json` | Opções (README › Configuração); recarregado ao salvar. Opção com o tipo errado vale o padrão, e um arquivo ilegível ganha uma cópia em `config.corrompido-<horário>.json` antes de ser regravado |
 | `stats.json` | Sessões de prática, com o tempo por dia do relógio (o dia de prática é calculado ao ler, em `practice_days`); um arquivo ilegível é guardado como `stats.corrompido-<horário>.json` |
 | `live_state.json` | Último preset lido na tela, para sobreviver a um reinício com o Guitar Rig minimizado |
-| `copias\` | As cópias de segurança (`gr7-copia-<data>-<hora>.zip`, com `stats.json`, `conquistas.json` e `config.json`): as 14 últimas e uma por mês, por 12 meses |
+| `copias\` | As cópias de segurança (`gr7-copia-<data>-<hora>.zip`, com `stats.json`, `conquistas.json`, `repertorio.json` e `config.json`): as 14 últimas e uma por mês, por 12 meses |
+| `repertorio.json` | As músicas (nome, situação, faixas, presets ligados, anotação) e as faixas ignoradas. O tempo não fica aqui: ele vem das sessões do `stats.json`. Só existe para quem usou o repertório |
 | `avisos.json` | A última semana resumida e o último dia do lembrete da meta, para reiniciar não repetir um aviso |
 | `conquistas.json` | As marcas de conquista já destravadas (com o dia em que saíram), as ainda não vistas e o cartão de 24 h do Discord; um arquivo ilegível vira `conquistas.corrompido-<horário>.json` e o registro recomeça em silêncio |
 | `gr7_presence.log` | Log rotativo (512 KB, 3 arquivos) |

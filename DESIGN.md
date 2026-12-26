@@ -391,6 +391,8 @@ barra fica com o resto. No gráfico, a barra tem 22 px até a largura do gráfic
 px); num gráfico mais largo, engorda na mesma proporção, até 44 px em tela cheia, sem passar de 62 % do
 espaço de cada dia.
 
+No Repertório, a lista de músicas vira duas colunas a partir de 1200 px de conteúdo (tela cheia).
+
 Na página Conquistas, os grupos ficam em linhas de 5 medalhas, sem quebrar um grupo; grupos pequenos
 dividem a linha (Meta com Horários). Em cada linha, a medalha tem a mesma largura em todos os painéis.
 Numa janela larga (tela cheia), cabem 10 por linha, dois grupos lado a lado, e a linha do tempo ocupa a
@@ -454,7 +456,9 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   elas, quebram em linhas. O amplificador é a única pílula vermelha, com texto branco 12,5/600.
 - **Segmentado:** fundo field com contorno panel-line (raio 11); o segmento escolhido é selected com
   texto text, os outros muted, 12,5/600. Nas Estatísticas, o período; nas Conquistas, o filtro (Todas,
-  Destravadas, Faltam).
+  Destravadas, Faltam); no Repertório, o filtro e a situação da música.
+- **Pílula com ×:** a mesma pílula da cadeia, com o ícone `close` de 16 em muted à direita, para tirar uma faixa ou um
+  preset da música. O × é a área clicável, com 30 px de largura.
 - **Link do painel:** "Ver todas" em 12,5/600 âmbar com a seta `right` de 13, à direita do título do
   painel (Conquistas nas Estatísticas).
 
@@ -476,6 +480,12 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   embaixo, o botão secundário "Ver conquistas" (btn-stage). Some quando a página Conquistas abre.
 - **Palco das Conquistas:** à esquerda, o nível de músico (Archivo 44), os pontos, a barra de 10 px até o
   próximo nível (degradê aceso) e as marcas; à direita, a mais recente num painel de 250 px.
+- **Palco do Repertório:** 158 de altura. O que está contando agora ("Aberta agora no Tape Deck", com o ponto verde), o nome
+  em Archivo 46 (38 se não couber) e o tempo; à direita, numa coluna de 210 px, os presets da música em pílulas ou, com
+  uma faixa nova aberta, "Adicionar" e "Ignorar". Sem nada aberto, a última música, com a luz apagada.
+- **Música (linha):** 58 de altura, o nome (14/600) sobre os presets (12,5, muted), a situação (ponto âmbar = aprendendo,
+  `check` verde = pronta), quando foi a última vez ("aberta agora" em verde) e o tempo. Um clique abre as opções na
+  própria lista, num fundo stage de raio 12, com os rótulos numa coluna de 104 px.
 - **Prévia do Discord:** reproduz o cartão real nas cores do Discord (card, raio 8, imagem de 64 com o
   amplificador desenhado, quatro linhas, botões de 30 px). Montada pelas mesmas funções que mandam a
   atividade. Embaixo, tracinhos de 16 × 4 indicam o cartão do rodízio (âmbar o atual).
@@ -498,7 +508,7 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   setas do teclado mexem nele.
 
 ### Navigation
-- **Trilho:** Painel, Estatísticas, Conquistas e Ajustes; ícone de traço de 20 px sobre rótulo 10,5/600. Página atual: fundo rail-on, ícone âmbar,
+- **Trilho:** Painel, Estatísticas, Repertório, Conquistas e Ajustes; ícone de traço de 20 px sobre rótulo 10,5/600. Página atual: fundo rail-on, ícone âmbar,
   rótulo text. Mouse por cima: fundo field. Fora: icon-off. A versão nova fica embaixo, em âmbar, com
   um ponto laranja. O mesmo ponto (3,5 de raio, no canto de cima do item) marca a Conquistas com
   conquista não vista, a não ser que ela seja a página aberta.

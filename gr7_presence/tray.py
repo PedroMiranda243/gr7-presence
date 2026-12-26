@@ -24,6 +24,7 @@ from .achievements_page import AchievementsPage
 from .dashboard_page import DashboardPage
 from .i18n import Translator
 from .main_window import MainWindow
+from .repertoire_page import RepertoirePage
 from .settings_page import SettingsPage
 from .stats_page import StatsPage
 from .update_page import UpdatePage
@@ -175,9 +176,12 @@ class TrayUI:
         pages = [DashboardPage(self.app, today=today),
                  StatsPage(self.app.stats, lambda: self.app.config["daily_goal_minutes"], today=today,
                            achievements=self.app.achievements, clock_today=date.today),
+                 RepertoirePage(self.app.config, self.app.stats, self.app.repertoire, today=today,
+                                app_state=lambda: self.app.last_state),
                  AchievementsPage(self.app.achievements, today=today),
                  SettingsPage(self.app.config, self.app.stats, self.app.library, lambda: self.app.last_state,
-                              achievements=self.app.achievements, backups=self.app.backups, restore=self.app.restore),
+                              achievements=self.app.achievements, backups=self.app.backups, restore=self.app.restore,
+                              forget_songs=self.app.forget_songs, has_songs=self.app.has_songs),
                  self._update_page]
         available = lambda: self.app.updates.available.version if self.app.updates.available else None
         # O idioma vem direto do config: mudar nos Ajustes troca a janela na hora, sem esperar o loop.

@@ -281,6 +281,7 @@ ICONS: dict[str, list[tuple]] = {
     "gift": [("rect", 3.5, 8, 17, 4, 1), ("rect", 5, 12, 14, 8.5, 1), ("path", "M12 8V20.5"),
              ("path", "M12 8C10.6 5.2 7 4.6 7 6.6C7 8 9.6 8 12 8C14.4 8 17 8 17 6.6C17 4.6 13.4 5.2 12 8")],
     "trend": [("path", "M3 17 9 11 13 15 21 7M15.5 7H21V12.5")],
+    "close": [("path", "M7 7 17 17M17 7 7 17")],
     "question": [("circle", 12, 12, 9),
                  ("path", "M9.4 9.4C9.4 7.9 10.6 6.8 12 6.8C13.4 6.8 14.6 7.9 14.6 9.3C14.6 11.3 12 11.6 12 13.6"),
                  ("circle", 12, 17, 0.35)],
@@ -633,6 +634,7 @@ class Field:
     placeholder: str = ""
     max_len: int = 512
     on_change: object = None   # função(texto)
+    on_enter: object = None    # função sem argumentos para o Enter; sem ela, o Enter só sai do campo
 
 
 @dataclass

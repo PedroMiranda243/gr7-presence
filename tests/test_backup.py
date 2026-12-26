@@ -49,7 +49,7 @@ class Folder(unittest.TestCase):
 
 class MakeTest(Folder):
     def test_what_goes_in(self):
-        self.write(conquistas='{"unlocked": {}}', config='{"language": "en"}')
+        self.write(conquistas='{"unlocked": {}}', repertorio='{"songs": []}', config='{"language": "en"}')
         made = self.backups.make()
         self.assertEqual((made.when, made.name), (NIGHT, name(NIGHT)))
         self.assertEqual(set(self.backups.read(made.name)), set(B.FILES))

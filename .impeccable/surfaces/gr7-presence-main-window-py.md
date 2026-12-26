@@ -10,8 +10,8 @@ related_targets: []
 Modo: Operate. Quem abre: músico, entre uma música e outra, com o Guitar Rig 7 e o Discord abertos.
 Tarefa: ver num relance o que o perfil mostra, se Discord e Guitar Rig estão conectados, quanto falta
 para a meta do dia; mudar uma opção e ver o cartão mudar. Plataforma: Windows, Tkinter com imagens do
-Pillow, sem dependência nova; tudo escala com o DPI. Uma janela só, com Painel, Estatísticas, Conquistas
-e Ajustes.
+Pillow, sem dependência nova; tudo escala com o DPI. Uma janela só, com Painel, Estatísticas, Repertório,
+Conquistas e Ajustes.
 
 ## Direction contract
 
@@ -26,7 +26,7 @@ Painéis com cantos de 16 a 18 px, cadeia do rack em pílulas.
 STORY: a pessoa entende o que o perfil mostra agora e o que falta para a meta, e muda o que aparece
 sem editar arquivo.
 
-FIRST VIEWPORT: trilho à esquerda (Painel, Estatísticas, Conquistas, Ajustes; atualização embaixo). Palco no topo:
+FIRST VIEWPORT: trilho à esquerda (Painel, Estatísticas, Repertório, Conquistas, Ajustes; atualização embaixo). Palco no topo:
 nome do preset enorme à esquerda, pílulas da cadeia, status ao vivo e pausar; prévia do cartão do
 Discord à direita com o rodízio. Abaixo, Meta de hoje e Conexões.
 
@@ -37,5 +37,10 @@ músico e a mais recente; um painel por grupo (Prática, Constância, Meta, Hor�
 Coleção, Instrumento, Marcos, Secretas), medalhas na cor do nível (Bronze, Prata, Ouro, Platina,
 Diamante; única em âmbar; secreta do brasa ao vermelho); linha do tempo. Nas Estatísticas, uma linha
 com 5 medalhas e "Ver todas".
+
+REPERTÓRIO: página aprovada pelo dono do projeto a partir de exemplos (2026-12-26). Vem desligada: um palco explica o que
+ela guarda, com o botão "Ligar o repertório". Ligada: no palco, a música aberta agora no Tape Deck; "Faixas novas" com
+"Adicionar" e "Ignorar"; "Suas músicas" da mais recente para a mais antiga, com o filtro Todas, Aprendendo e Prontas. As
+opções da música abrem na própria linha, sem outra janela.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
