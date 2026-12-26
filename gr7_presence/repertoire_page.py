@@ -2,8 +2,8 @@
 
 Desligado (o padrão), a página explica o que ele guarda e tem o botão de ligar. Ligado, de cima para baixo: no
 palco, a música aberta agora (ou a última); as faixas novas, com "Adicionar" e "Ignorar"; e as músicas, da mais
-recente para a mais antiga. Um clique numa música abre as opções dela ali mesmo, sem outra janela. Numa janela
-larga (tela cheia), a lista vira duas colunas.
+recente para a mais antiga, cada uma com os botões "Editar", que abre as opções dela ali mesmo, e "Apagar", que
+pergunta antes. Numa janela larga (tela cheia), a lista vira duas colunas.
 """
 from __future__ import annotations
 
@@ -22,8 +22,11 @@ PAD_X, PAD_TOP, PAD_BOTTOM, GAP = 24, 20, 24, 14
 STAGE_H = 158
 SIDE_W = 210               # a coluna da direita do palco (os presets da música)
 ROW_H, NEW_ROW_H = 58, 48
+MORE_H = 44                # o botão "Ver mais" embaixo das faixas novas
+HEAD_H = 24                # os títulos das colunas da lista
+TIME_W, LAST_W, STATUS_W, COL_GAP = 84, 92, 100, 14
 NEW_SHOWN = 5              # faixas novas à mostra; o resto atrás de "Ver mais"
-TWO_COLS_W = 1200          # largura a partir da qual a lista vira duas colunas
+TWO_COLS_W = 1400          # largura a partir da qual a lista vira duas colunas
 FORM_LABEL_W = 104
 MENU_ROWS = 10
 FILTERS = ("all", LEARNING, READY)
@@ -39,8 +42,6 @@ NOTE = K.Style(13, 400, K.MUTED, line=1.45)
 EMPTY = K.Style(13.5, 400, K.MUTED, line=1.5)
 FORM = K.Style(13.5, 600, K.TEXT, line=1.3)
 CHIP = K.Style(12.5, 500, K.PILL_TEXT, line=1.2)
-LINK = K.Style(12.5, 600, K.AMBER, line=1.2)
-LINK_MUTED = K.Style(12.5, 600, K.MUTED, line=1.2)
 MAIN = K.Style(13.5, 700, K.ON_ACCENT, line=1.3)
 LIVE = K.Style(13, 400, K.TEXT_LEAD, line=1.3)
 SEGMENT = K.Style(12.5, 600, K.MUTED, line=1.25)
@@ -96,7 +97,7 @@ class RepertoirePage:
         self.all_new = False                # "Ver mais" nas faixas novas
         self._draft: Song | None = None     # a música nova, até ter um nome
         self._typed: dict[str, str] = {}    # o que a pessoa está escrevendo na música aberta
-        self._removing = False
+        self._removing: str | None = None   # a música que espera a confirmação de "Apagar"
         self._unnamed = "Sem nome"
 
     # ---- ações -----------------------------------------------------------------------------------
@@ -114,13 +115,11 @@ class RepertoirePage:
         return next((s for s in self.repertoire.songs() if s.id == song_id), None)
 
     def _commit(self, song: Song) -> None:
-        """Guarda a música; a nova só entra no repertório quando tem nome."""
+        """Guarda a música; a nova só entra no repertório ao fechar, para "Cancelar" não deixar nada para trás."""
         if self._draft and self._draft.id == song.id:
-            if not song.name:
-                self._draft = song
-                return
-            self._draft = None
-        self.repertoire.put(song)
+            self._draft = song
+        else:
+            self.repertoire.put(song)
 
     def _change(self, **values) -> None:
         self._save_typed()
@@ -157,18 +156,29 @@ class RepertoirePage:
     def on_show(self) -> None:
         self.focused = None
 
-    def _toggle(self, song_id: str) -> None:
-        reopen = song_id != self.open_id
+    def _open_song(self, song_id: str) -> None:
         self._close_song()
-        self.open_id = song_id if reopen else None
+        self.open_id = song_id
         self.on_change()
 
     def _close_song(self) -> None:
         self._save_typed()
         draft, self._draft = self._draft, None
-        if draft and (draft.tracks or draft.presets or draft.note):     # sem nome, mas com algo dentro: não se perde
-            self.repertoire.put(replace(draft, name=self._unnamed))
-        self.open_id, self._removing = None, False
+        if draft and (draft.name or draft.tracks or draft.presets or draft.note):     # com algo dentro: não se perde
+            self.repertoire.put(draft if draft.name else replace(draft, name=self._unnamed))
+        self.open_id, self._removing = None, None
+        self.on_change()
+
+    def _save_song(self) -> None:
+        """O botão "Guardar". Uma música nova ainda sem nome continua aberta, com o cursor no nome."""
+        self._save_typed()
+        if self._draft and not self._draft.name and self.host:
+            self.host.edit(f"name:{self.open_id}")
+        else:
+            self._close_song()
+
+    def _cancel_new(self) -> None:
+        self._draft, self._typed, self.open_id = None, {}, None
         self.on_change()
 
     def _new_song(self) -> None:
@@ -193,14 +203,13 @@ class RepertoirePage:
         if song:
             self._change(tracks=(*song.tracks, track), name=song.name or track[:NAME_MAX])
 
-    def _ask_remove(self, asking: bool) -> None:
-        self._removing = asking
+    def _ask_remove(self, song_id: str | None) -> None:
+        self._close_song()                  # a pergunta toma o lugar da música: as opções dela se fecham
+        self._removing = song_id
         self.on_change()
 
     def _remove(self) -> None:
-        song_id = self.open_id
-        self._typed = {}
-        self._close_song()
+        song_id, self._removing = self._removing, None
         self.repertoire.remove(song_id)
         self.on_change()
 
@@ -248,7 +257,7 @@ class RepertoirePage:
             return self._off_page(width, scale, t)
         v = self._collect()
         if self.open_id and not self._find(self.open_id):    # apagada ou restaurada por outra tela
-            self.open_id, self._typed, self._removing = None, {}, False
+            self.open_id, self._typed = None, {}
         m = K.Painter(1, 1, scale)
         inner = width - 2 * PAD_X
         songs = self._shown(v)
@@ -262,9 +271,9 @@ class RepertoirePage:
         found = [(n, p) for n, p in suggestions(v.loose, v.ignored) if not (v.kind == "new" and n == v.name)]
         fresh = found if self.all_new else found[:NEW_SHOWN]
         more = len(found) > NEW_SHOWN
-        new_h = 2 + 36 + 18 + 12 + len(fresh) * NEW_ROW_H - 12 + (26 if more else 0)
+        new_h = 2 + 36 + 18 + 12 + len(fresh) * NEW_ROW_H - 12 + (MORE_H if more else 0)
         empty = t("rep_songs_empty") if not v.songs else t("rep_songs_empty_filter")
-        songs_h = 2 + 36 + 18 + (6 + col_h - 6 if songs else 12 + K.paragraph_height(m, empty, EMPTY, inner - 42))
+        songs_h = 2 + 36 + 18 + (6 + HEAD_H + col_h - 6 if songs else 12 + K.paragraph_height(m, empty, EMPTY, inner - 42))
         stage_h = self._idle_height(m, inner, t) if v.kind == "idle" else STAGE_H
         total = PAD_TOP + 36 + GAP + stage_h + GAP + (new_h + GAP if found else 0) + songs_h + PAD_BOTTOM
 
@@ -291,17 +300,17 @@ class RepertoirePage:
                 ry += NEW_ROW_H
             if more:
                 text = t("rep_new_less") if self.all_new else t("rep_new_more", n=len(found) - NEW_SHOWN)
-                self._link(p, PAD_X + 21, ry + 2, text, LINK, lambda: self._show_all_new(not self.all_new), "all_new", regions)
+                self._button(p, PAD_X + 21, ry + 6, text, lambda: self._show_all_new(not self.all_new), "all_new", regions)
             y += new_h + GAP
 
         self._panel(p, PAD_X, y, inner, songs_h, t("rep_songs"), t("rep_songs_sub"))
         if not songs:
             p.paragraph(PAD_X + 21, y + 19 + 18 + 12, empty, EMPTY, inner - 42)
         for i, column in enumerate(columns):
-            x, ry = PAD_X + 21 + i * (colw + 42), y + 19 + 18 + 6
-            for j, s in enumerate(column):
-                if j:
-                    p.hline(x, x + colw, ry, K.PANEL_LINE)
+            x, ry = PAD_X + 21 + i * (colw + 42), y + 19 + 18 + 6 + HEAD_H
+            self._heads(p, x, ry - HEAD_H, colw, t)
+            for s in column:
+                p.hline(x, x + colw, ry, K.PANEL_LINE)
                 self._row(p, x, ry, colw, s, v, regions, t)
                 ry += ROW_H
                 if s.id == self.open_id:
@@ -318,21 +327,30 @@ class RepertoirePage:
 
     @staticmethod
     def _button(p: K.Painter, x: float, y: float, text: str, action, key: str, regions: list, anchor: str = "l",
-                stage: bool = False) -> float:
-        w = p.measure(text, K.BUTTON) + 28
+                stage: bool = False, width: float | None = None, arrow: bool = False) -> float:
+        """Botão secundário; com `width`, dessa largura (o texto comprido encurta); com `arrow`, o que abre uma lista."""
+        tw, extra = p.measure(text, K.BUTTON), 28 + (18 if arrow else 0)
+        w = width or tw + extra
         x0 = x - w if anchor == "r" else x
-        if stage:
-            p.rrect(x0, y, w, 34, 10, K.BTN_STAGE, outline=K.BTN_STAGE_LINE)
-            p.text(x0 + 14, y + (34 - K.BUTTON.size * K.BUTTON.line) / 2, text, K.BUTTON)
-        else:
-            K.button(p, x0, y, text)
+        fill, line = (K.BTN_STAGE, K.BTN_STAGE_LINE) if stage else (K.BTN, K.BTN_LINE)
+        p.rrect(x0, y, w, 34, 10, fill, outline=line)
+        p.text(x0 + max(14, (w - extra + 28 - tw) / 2 if not arrow else 14), y + (34 - K.BUTTON.size * K.BUTTON.line) / 2, text,
+               K.BUTTON, max_w=w - extra + 1)
+        if arrow:
+            p.icon("down", x0 + w - 14 - 13, y + 10.5, 13, K.MUTED, stroke=2.2)
         regions.append(K.Region(x0, y, x0 + w, y + 34, action, key))
         return w
 
     @staticmethod
-    def _link(p: K.Painter, x: float, y: float, text: str, style: K.Style, action, key: str, regions: list) -> None:
-        w = p.text(x, y, text, style)
-        regions.append(K.Region(x - 6, y - 7, x + w + 6, y + style.size * style.line + 7, action, key, radius=8))
+    def _main_button(p: K.Painter, x: float, y: float, text: str, action, key: str, regions: list, anchor: str = "l") -> float:
+        """O botão principal, aceso; um por vez na página."""
+        w = p.measure(text, MAIN) + 40
+        x0 = x - w if anchor == "r" else x
+        p.shadow(x0, y, w, 38, 11, (255, 90, 54, 90), dy=8, blur=20, spread=-6)
+        p.rrect(x0, y, w, 38, 11, K.gradient(p.px(w), p.px(38), K.AMBER, K.ORANGE, horizontal=True))
+        p.text(x0 + 20, y + (38 - MAIN.size * MAIN.line) / 2, text, MAIN)
+        regions.append(K.Region(x0, y, x0 + w, y + 38, action, key, radius=11))
+        return w
 
     @staticmethod
     def _pill(p: K.Painter, x: float, y: float, w: float, text: str, close: bool = False) -> None:
@@ -365,11 +383,7 @@ class RepertoirePage:
         sy += 46 + 14
         p.paragraph(sx, sy, lead, META, 560)
         sy += lead_h + 24
-        bw = p.measure(t("rep_turn_on"), MAIN) + 40
-        p.shadow(sx, sy, bw, 38, 11, (255, 90, 54, 90), dy=8, blur=20, spread=-6)
-        p.rrect(sx, sy, bw, 38, 11, K.gradient(p.px(bw), p.px(38), K.AMBER, K.ORANGE, horizontal=True))
-        p.text(sx + 20, sy + (38 - MAIN.size * MAIN.line) / 2, t("rep_turn_on"), MAIN)
-        regions.append(K.Region(sx, sy, sx + bw, sy + 38, self._turn_on, "turn_on", radius=11))
+        self._main_button(p, sx, sy, t("rep_turn_on"), self._turn_on, "turn_on", regions)
         sy += 38 + 20
         p.hline(sx, x + inner - 28, sy, K.PANEL_LINE)
         sy += 20
@@ -412,8 +426,10 @@ class RepertoirePage:
         rx = x + w - 28 - SIDE_W
         if v.kind == "new":
             p.text(rx, sy + 1, t("rep_live_new_hint"), LABEL, max_w=SIDE_W)
-            bw = self._button(p, rx, sy + 26, t("rep_add"), lambda: self._add(v.name), "stage_add", regions, stage=True)
-            self._button(p, rx + bw + 8, sy + 26, t("rep_ignore"), lambda: self._ignore(v.name), "stage_ignore", regions,
+            add = (t("rep_add"), lambda: self._add(v.name), "stage_add", regions)
+            # um botão aceso por vez: com uma música aberta, ele é o "Guardar" dela
+            bw = self._button(p, rx, sy + 28, *add, stage=True) if self.open_id else self._main_button(p, rx, sy + 26, *add)
+            self._button(p, rx + bw + 8, sy + 28, t("rep_ignore"), lambda: self._ignore(v.name), "stage_ignore", regions,
                          stage=True)
         elif presets:
             p.text(rx, sy + 1, t("rep_presets_of"), LABEL)
@@ -439,36 +455,72 @@ class RepertoirePage:
         p.text(x, cy - SONG.size * SONG.line / 2, name, SONG, max_w=ix - iw - 16 - x)
 
     # ---- a lista ----
+    @staticmethod
+    def _action_widths(p: K.Painter, t: Translator) -> tuple[float, float]:
+        """A largura dos botões "Editar" e "Apagar" (ou "Cancelar"), a mesma em todas as linhas."""
+        width = lambda *keys: max(p.measure(t(key), K.BUTTON) for key in keys) + 28
+        return width("rep_edit"), width("rep_delete", "rep_cancel")
+
+    def _columns(self, p: K.Painter, x: float, w: float, t: Translator) -> tuple[float, float, float]:
+        """Onde começa a situação e onde terminam "Última vez" e "Tempo tocado"."""
+        time_x = x + w - sum(self._action_widths(p, t)) - 8 - 24
+        last_x = time_x - TIME_W - COL_GAP
+        return last_x - LAST_W - COL_GAP - STATUS_W, last_x, time_x
+
+    def _heads(self, p: K.Painter, x: float, y: float, w: float, t: Translator) -> None:
+        status_x, last_x, time_x = self._columns(p, x, w, t)
+        p.text(status_x, y + 3, t("rep_status"), LABEL)
+        p.text(last_x, y + 3, t("rep_last"), LABEL, anchor="r")
+        p.text(time_x, y + 3, t("rep_time"), LABEL, anchor="r")
+
     def _row(self, p: K.Painter, x: float, y: float, w: float, s: Song, v: View, regions: list, t: Translator) -> None:
-        cy, half = y + ROW_H / 2, CELL.size * CELL.line / 2
+        cy, half, right = y + ROW_H / 2, CELL.size * CELL.line / 2, x + w
+        edit_w, delete_w = self._action_widths(p, t)
+        draft = self._draft is not None and s.id == self._draft.id
+        if s.id == self._removing:                       # a pergunta toma o lugar da linha
+            # "Cancelar" fica onde estava o "Apagar": um clique duplo não apaga a música
+            b1 = self._button(p, right, cy - 17, t("rep_cancel"), lambda: self._ask_remove(None), "delete_cancel", regions, "r",
+                              width=delete_w)
+            b2 = self._button(p, right - b1 - 8, cy - 17, t("rep_delete"), self._remove, "delete_do", regions, "r",
+                              width=delete_w)
+            p.text(x, cy - 19, t("rep_delete_ask", name=s.name), SONG, max_w=w - b1 - b2 - 24)
+            p.text(x, cy + 1.5, t("rep_delete_hint"), SUB, max_w=w - b1 - b2 - 24)
+            return
+        if draft:
+            b1 = self._button(p, right, cy - 17, t("rep_cancel"), self._cancel_new, "cancel_new", regions, "r", width=delete_w)
+            p.text(x, cy - SONG.size * SONG.line / 2, s.name or t("rep_new_song"), SONG, max_w=w - b1 - 16)
+            return
+        if s.id != self.open_id:                         # aberta, quem fecha é o "Guardar" das opções
+            self._button(p, right - delete_w - 8, cy - 17, t("rep_edit"), lambda: self._open_song(s.id), f"edit:{s.id}", regions,
+                         "r", width=edit_w)
+        self._button(p, right, cy - 17, t("rep_delete"), lambda: self._ask_remove(s.id), f"delete:{s.id}", regions, "r",
+                     width=delete_w)
         time = v.times.get(s.id, Played())
-        p.icon("down" if s.id == self.open_id else "right", x + w - 14, cy - 7, 14, K.ICON_OFF, stroke=2.2)
-        p.text(x + w - 30, cy - half, format_time(time.seconds), CELL, anchor="r")
-        lx = x + w - 30 - 86
+        status_x, last_x, time_x = self._columns(p, x, w, t)
+        p.text(time_x, cy - half, format_time(time.seconds), CELL, anchor="r")
         live = s.id in v.live
         last = t("rep_now") if live else ago(time.last_day, v.today, t) if time.last_day else t("rep_never")
-        p.text(lx, cy - half, last, NOW if live else CELL_MUTED, anchor="r")
-        tx = lx - 110 - 116
+        p.text(last_x, cy - half, last, NOW if live else CELL_MUTED, anchor="r")
         if s.status == READY:
-            p.icon("check", tx, cy - 7, 14, K.GREEN, stroke=2.6)
+            p.icon("check", status_x, cy - 7, 14, K.GREEN, stroke=2.6)
         else:
-            p.circle(tx + 7, cy, 3.5, K.AMBER)
-        p.text(tx + 20, cy - half, t("rep_ready" if s.status == READY else "rep_learning"), CELL)
-        name, name_w = s.name or t("rep_new_song"), tx - x - 16
+            p.circle(status_x + 7, cy, 3.5, K.AMBER)
+        p.text(status_x + 20, cy - half, t("rep_ready" if s.status == READY else "rep_learning"), CELL)
+        name_w = status_x - x - 16
         if s.presets:
-            p.text(x, cy - 19, name, SONG, max_w=name_w)
+            p.text(x, cy - 19, s.name, SONG, max_w=name_w)
             p.text(x, cy + 1.5, ", ".join(s.presets), SUB, max_w=name_w)
         else:
-            p.text(x, cy - SONG.size * SONG.line / 2, name, SONG, max_w=name_w)
-        regions.append(K.Region(x - 9, y + 2, x + w + 9, y + ROW_H - 2, lambda: self._toggle(s.id), f"song:{s.id}"))
+            p.text(x, cy - SONG.size * SONG.line / 2, s.name, SONG, max_w=name_w)
 
     # ---- a música aberta ----
     @staticmethod
-    def _flow(m: K.Painter, names: tuple[str, ...], button: str | None, w: float) -> tuple[list[tuple], float]:
+    def _flow(m: K.Painter, names: tuple[str, ...], button: str | None, w: float,
+              arrow: bool = False) -> tuple[list[tuple], float]:
         """As pílulas e o botão do fim, quebrando de linha: [(x, y, largura, nome ou None)] e a altura."""
         out, x, y = [], 0.0, 0.0
         for name in (*names, *((None,) if button else ())):
-            iw = m.measure(button, K.BUTTON) + 28 if name is None else min(w, m.measure(name, CHIP) + 22 + 18)
+            iw = min(w, m.measure(button, K.BUTTON) + (46 if arrow else 28) if name is None else m.measure(name, CHIP) + 22 + 18)
             if x and x + iw > w:
                 x, y = 0.0, y + 38
             out.append((x, y, iw, name))
@@ -480,15 +532,15 @@ class RepertoirePage:
         s = self._find(self.open_id)
         fw = w - 18 - FORM_LABEL_W
         loose = sorted((n for n in v.loose if n not in s.tracks), key=lambda n: v.loose[n].last, reverse=True)
-        tracks, tracks_h = self._flow(m, s.tracks, t("rep_join") if loose else None, fw)
+        tracks, tracks_h = self._flow(m, s.tracks, t("rep_join") if loose else None, fw, arrow=True)
         linkable = v.preset if v.preset and v.preset not in s.presets else None
-        presets, presets_h = self._flow(m, s.presets, t("rep_link_preset") if linkable else None, fw)
+        presets, presets_h = self._flow(m, s.presets, t("rep_link_preset", name=linkable) if linkable else None, fw)
         shared = [name for name in s.presets if any(name in o.presets for o in v.songs if o.id != s.id)]
         warning = t("rep_preset_shared", names=", ".join(shared)) if shared else None
         if warning:
             presets_h += 2 + K.paragraph_height(m, warning, NOTE, fw)
         rows = [34, 34 + 2, tracks_h, presets_h, 34]
-        body = 12 + sum(h + 12 for h in rows) - 2 + 34 + 12
+        body = 12 + sum(h + 12 for h in rows) - 2 + 38 + 12
         return {"loose": loose, "tracks": tracks, "presets": presets, "linkable": linkable, "warning": warning,
                 "rows": rows, "box": body, "total": body + 14}
 
@@ -507,10 +559,11 @@ class RepertoirePage:
             fields.append(K.Field(key, fx, top, fw, 34, self._typed.get(part, getattr(saved, part)),
                                   t(f"rep_{part}_placeholder"), max_len, lambda text: self._type(part, text)))
 
-        def pills(items: list[tuple], top: float, part: str, button: str, action) -> None:
+        def pills(items: list[tuple], top: float, part: str, button: str, action, arrow: bool = False) -> None:
             for dx, dy, iw, name in items:
                 if name is None:
-                    self._button(p, fx + dx, top + dy, button, action(fx + dx, top + dy), f"add_{part}", regions)
+                    self._button(p, fx + dx, top + dy, button, action(fx + dx, top + dy), f"add_{part}", regions, width=iw,
+                                 arrow=arrow)
                     continue
                 self._pill(p, fx + dx, top + dy + 4, iw, name, close=True)
                 keep = tuple(n for n in getattr(saved, part) if n != name)
@@ -532,13 +585,14 @@ class RepertoirePage:
         regions += segs
         cy += 46
         label("rep_tracks", cy)
-        pills(form["tracks"], cy, "tracks", t("rep_join"), lambda bx, by: lambda: self._pick_track(bx, by, form["loose"], p.s, t))
+        pills(form["tracks"], cy, "tracks", t("rep_join"), lambda bx, by: lambda: self._pick_track(bx, by, form["loose"], p.s, t),
+              arrow=True)
         if not form["tracks"]:
             hint(t("rep_tracks_none"), cy)
         cy += form["rows"][2] + 12
         label("rep_presets", cy)
         link = lambda: self._change(presets=(*saved.presets, form["linkable"]))
-        pills(form["presets"], cy, "presets", t("rep_link_preset"), lambda _x, _y: link)
+        pills(form["presets"], cy, "presets", t("rep_link_preset", name=form["linkable"]), lambda _x, _y: link)
         if not form["presets"]:
             hint(t("rep_presets_none"), cy)
         if form["warning"]:
@@ -547,19 +601,7 @@ class RepertoirePage:
         label("rep_note", cy)
         text_field("note", cy, NOTE_MAX)
         cy += 46
-        right = x + w - 9
-        if self._removing:
-            b1 = self._button(p, right, cy, t("rep_remove_do"), self._remove, "remove_do", regions, "r")
-            b2 = self._button(p, right - b1 - 8, cy, t("rep_remove_cancel"), lambda: self._ask_remove(False), "remove_cancel",
-                              regions, "r")
-            ask_w = right - b1 - b2 - 8 - 16 - lx
-            ask_h = K.paragraph_height(p, t("rep_remove_ask"), CELL, ask_w)
-            p.paragraph(lx, cy + (34 - ask_h) / 2, t("rep_remove_ask"), CELL, ask_w)
-            return
-        if not self._draft:
-            self._link(p, lx, cy + (34 - LINK.size * LINK.line) / 2, t("rep_remove"), LINK_MUTED,
-                       lambda: self._ask_remove(True), "remove", regions)
-        self._button(p, right, cy, t("rep_close"), self._close_song, "close", regions, "r")
+        self._main_button(p, x + w - 9, cy, t("rep_save"), self._save_song, "save", regions, "r")
 
     def _pick_track(self, x: float, y: float, loose: list[str], scale: float, t: Translator, page: int = 0) -> None:
         """A lista das faixas que não são de nenhuma música, de 10 em 10, da mais recente para a mais antiga."""

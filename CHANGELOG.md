@@ -13,7 +13,8 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 - **Repertório: as suas músicas e quanto tempo você passou em cada uma.** É uma página nova, que vem desligada; ligue nela
   mesma ou em **Ajustes › Extras**. O programa pega o nome da faixa aberta no Tape Deck e soma o tempo dela. Com 5
   minutos aberta, a faixa aparece para você adicionar ou ignorar.
-  - Cada música tem a situação (aprendendo ou pronta), uma anotação e os presets que você liga a ela.
+  - Cada música tem a situação (aprendendo ou pronta), uma anotação e os presets que você liga a ela. Os botões **Editar** e
+    **Apagar** ficam na própria linha da música.
   - Duas versões da mesma faixa (a normal e a mais lenta, por exemplo) podem ser uma música só.
   - Toca sem faixa? Crie a música em **Nova música** e ligue um preset: sem faixa aberta, o tempo com ele conta para ela.
   - O tempo é com a faixa **aberta**: o programa não sabe se ela está tocando. E só conta a partir do dia em que você ligar.
@@ -21,8 +22,8 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
     ou apaga.
 - **Músicas mais tocadas nas Estatísticas.** Com o repertório ligado, elas aparecem ao lado dos amplificadores, no período
   que você escolher (14 dias, 16 semanas ou tudo).
-- **Anotações da sessão.** Nas sessões recentes das Estatísticas, o lápis abre um campo para escrever o que você praticou ou
-  onde parou. Funciona mesmo com o repertório desligado.
+- **Anotações da sessão.** Nas sessões recentes das Estatísticas, o botão **Anotar** abre um campo para escrever o que você
+  praticou ou onde parou. Funciona mesmo com o repertório desligado.
 - **As cópias de segurança levam as músicas também.** Uma cópia feita antes desta versão não tem músicas; restaurar uma
   delas deixa as suas como estão.
 

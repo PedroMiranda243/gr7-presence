@@ -42,6 +42,7 @@ REPERTÓRIO: página aprovada pelo dono do projeto a partir de exemplos (2026-12
 ela guarda, com o botão "Ligar o repertório". Ligada: no palco, a música aberta agora no Tape Deck; "Faixas novas" com
 "Adicionar" e "Ignorar"; "Suas músicas" da mais recente para a mais antiga, com o filtro Todas, Aprendendo e Prontas. As
 opções da música abrem na própria linha, sem outra janela. Nas Estatísticas, com ela ligada, "Músicas mais tocadas" ao lado
-dos amplificadores; o lápis das sessões recentes (anotação) aparece sempre.
+dos amplificadores; a anotação das sessões recentes aparece sempre. Depois de testar, o dono pediu tudo mais visível: as
+ações são botões com nome ("Editar", "Apagar", "Anotar"), nunca só uma seta ou um lápis, e as colunas da lista têm título.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

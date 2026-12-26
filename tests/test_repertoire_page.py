@@ -99,16 +99,16 @@ class RepertoirePageTest(Page):
         self.render()
 
     def test_filter_and_order(self):
-        order = lambda: [k for k in self.keys() if k.startswith("song:")]
-        self.assertEqual(order(), ["song:a", "song:b"])
+        order = lambda: [k for k in self.keys() if k.startswith("edit:")]
+        self.assertEqual(order(), ["edit:a", "edit:b"])
         self.playing(preset="Clean Cristalino")                   # a de agora vai para o alto
-        self.assertEqual(order(), ["song:b", "song:a"])
+        self.assertEqual(order(), ["edit:b", "edit:a"])
         self.click("ready")
-        self.assertEqual(order(), ["song:b"])
+        self.assertEqual(order(), ["edit:b"])
 
     def test_change_a_song(self):
         self.playing(preset="Solo com Eco")
-        self.click("song:a")
+        self.click("edit:a")
         self.click("status:1")
         self.click("add_presets")
         self.assertNotIn("add_presets", self.keys())              # já ligado: o botão some
@@ -121,24 +121,25 @@ class RepertoirePageTest(Page):
         self.assertEqual(self.song("a"), Song("a", "Estrada de Terra", READY, ("Estrada de Terra",), ("Solo com Eco",), "Em ré"))
 
     def test_empty_name_keeps_the_old_one(self):
-        self.click("song:a")
+        self.click("edit:a")
         self.render().fields[0].on_change("   ")
-        self.click("close")
+        self.click("save")
         self.assertEqual(self.song("a").name, "Estrada de Terra")
         self.assertEqual(self.render().fields, [])
 
     def test_opening_another_song_saves_this_one(self):
-        self.click("song:a")
+        self.click("edit:a")
         self.render().fields[0].on_change("Estrada")
-        self.click("song:b")
+        self.click("edit:b")
         self.assertEqual((self.song("a").name, self.page.open_id), ("Estrada", "b"))
-        self.click("song:b")
+        self.assertNotIn("edit:b", self.keys())                   # aberta: quem fecha é o "Guardar"
+        self.click("save")
         self.assertIsNone(self.page.open_id)
 
     def test_join_a_track(self):
         self.page.host = mock.Mock()
         self.rep.ignore("Curta")
-        self.click("song:b")
+        self.click("edit:b")
         self.click("add_tracks")
         options, _current, pick = self.page.host.open_menu.call_args.args[3:6]
         self.assertEqual([text for _v, text in options], ["Valsa", "Curta", "Vento Sul"])   # até as ignoradas e as curtas
@@ -150,7 +151,7 @@ class RepertoirePageTest(Page):
     def test_long_track_list_in_pages(self):
         self.page.host = mock.Mock()
         self.stats.sessions = [session(1, {f"Faixa {i:02}": 60 for i in range(23)})]
-        self.click("song:b")
+        self.click("edit:b")
         self.click("add_tracks")
         seen = []
         for _ in range(3):
@@ -161,29 +162,68 @@ class RepertoirePageTest(Page):
         self.assertEqual(len(set(seen)), 23)
 
     def test_remove_asks_first(self):
-        self.click("song:a")
-        self.click("remove")
-        self.click("remove_cancel")
+        self.click("edit:a")
+        self.render().fields[1].on_change("Em ré")
+        self.click("delete:a")
+        self.assertIsNone(self.page.open_id)
+        self.assertEqual(self.song("a").note, "Em ré")            # a pergunta não joga fora o que foi escrito
+        self.assertNotIn("edit:a", self.keys())
+        self.click("delete_cancel")
         self.assertEqual(len(self.rep.songs()), 2)
-        self.click("remove")
-        self.click("remove_do")
+        self.click("delete:a")
+        self.click("delete_do")
         self.assertEqual([s.id for s in self.rep.songs()], ["b"])
         self.assertNotIn("add:Estrada de Terra", self.keys())     # não volta como faixa nova
 
+    def test_double_click_on_delete_keeps_the_song(self):
+        def at(x, y):
+            return next(r for r in self.render().regions if r.x0 <= x < r.x1 and r.y0 <= y < r.y1)
+        button = next(r for r in self.render().regions if r.key == "delete:a")
+        x, y = (button.x0 + button.x1) / 2, (button.y0 + button.y1) / 2
+        at(x, y).action()
+        self.assertEqual(at(x, y).key, "delete_cancel")
+
     def test_new_song_by_hand(self):
         self.click("new")
-        self.assertEqual(len(self.rep.songs()), 2)                # sem nome, ainda não é uma música
-        self.assertNotIn("remove", self.keys())
+        self.assertFalse([k for k in self.keys() if k.startswith("delete:") and k not in ("delete:a", "delete:b")])
         self.playing(preset="Solo com Eco")
         self.click("add_presets")
         self.render().fields[0].on_change("Nova")
-        self.click("close")
+        self.page.focus_field(None)                               # parou de digitar
+        self.assertEqual(len(self.rep.songs()), 2)                # só vira música ao guardar
+        self.click("save")
         new = next(s for s in self.rep.songs() if s.name == "Nova")
         self.assertEqual(new.presets, ("Solo com Eco",))
 
+    def test_cancel_a_new_song(self):
+        self.click("new")
+        self.page._join("Valsa")
+        self.render().fields[0].on_change("Nova")
+        self.click("cancel_new")
+        self.assertEqual((len(self.rep.songs()), self.page.open_id), (2, None))
+        self.assertIn("add:Valsa", self.keys())                   # a faixa continua à espera
+
+    def test_save_without_a_name_asks_for_it(self):
+        self.page.host = mock.Mock()
+        self.click("new")
+        self.page.host.edit.reset_mock()
+        self.click("save")
+        self.page.host.edit.assert_called_once_with(f"name:{self.page.open_id}")
+        self.assertEqual(len(self.rep.songs()), 2)
+
+    def test_one_lit_button_at_a_time(self):
+        self.playing("Valsa")
+        with mock.patch.object(RepertoirePage, "_main_button", autospec=True, side_effect=RepertoirePage._main_button) as lit:
+            self.render()
+            self.assertEqual([c.args[5] for c in lit.call_args_list], ["stage_add"])
+            lit.reset_mock()
+            self.page.open_id = "a"
+            self.render()
+            self.assertEqual([c.args[5] for c in lit.call_args_list], ["save"])
+
     def test_new_song_left_without_a_name(self):
         self.click("new")
-        self.click("close")
+        self.page.flush()
         self.assertEqual(len(self.rep.songs()), 2)                # vazia: nada a guardar
         self.click("new")
         self.playing(preset="Solo com Eco")
@@ -194,11 +234,12 @@ class RepertoirePageTest(Page):
     def test_new_song_gets_the_track_name(self):
         self.click("new")
         self.page._join("Valsa")
+        self.click("save")
         self.assertEqual(next(s for s in self.rep.songs() if s.tracks == ("Valsa",)).name, "Valsa")
 
     def test_song_gone_while_open(self):
         """Uma cópia restaurada nos Ajustes pode levar embora a música aberta."""
-        self.click("song:a")
+        self.click("edit:a")
         self.rep.clear()
         self.assertEqual(self.render().fields, [])
 
@@ -234,8 +275,9 @@ class WindowTest(Page):
         self.page._new_song()
         root.update()
         key = f"name:{self.page.open_id}"
-        self.assertEqual(self.page.focused, key)                  # o cursor já está no nome
         entry = win._entries[key]
+        # o cursor já está no nome; `page.focused` só muda se a janela estiver na frente das outras
+        self.assertEqual(str(win.win.focus_lastfor()), str(entry.widget))
         entry.widget.insert(0, "Escrita na Janela")
         root.update()
         self.assertNotIn("Escrita na Janela", {s.name for s in self.rep.songs()})

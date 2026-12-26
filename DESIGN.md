@@ -394,7 +394,8 @@ espaço de cada dia.
 Nas Estatísticas, com o repertório ligado, "Músicas mais tocadas" e "Amplificadores" dividem uma linha, e "Sessões
 recentes" ocupa a de baixo inteira. Desligado, "Amplificadores" e "Sessões recentes" dividem a última linha.
 
-No Repertório, a lista de músicas vira duas colunas a partir de 1200 px de conteúdo (tela cheia).
+No Repertório, a lista de músicas vira duas colunas a partir de 1400 px de conteúdo (tela cheia).
+Com menos do que isso, os botões e as colunas não deixam espaço para o nome.
 
 Na página Conquistas, os grupos ficam em linhas de 5 medalhas, sem quebrar um grupo; grupos pequenos
 dividem a linha (Meta com Horários). Em cada linha, a medalha tem a mesma largura em todos os painéis.
@@ -447,9 +448,14 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
 ### Buttons
 - **Shape:** cantos de 10 (secundário, 34 de altura) e 11 (principal, 38 de altura).
 - **Primary:** degradê horizontal âmbar → laranja, texto on-accent em 13,5/700. Um por tela (Atualizar
-  agora; o botão final da primeira abertura).
+  agora; o botão final da primeira abertura; no Repertório, "Guardar" com uma música aberta e, sem nenhuma, "Adicionar" da
+  faixa nova no palco).
 - **Secondary:** btn com contorno btn-line, texto 13/600, 14 px de respiro. O botão do palco (Pausar)
   usa a mesma forma num tom um pouco mais escuro (btn-stage) e pode ter ícone de 13 px e a seta da lista.
+- **Ação de uma linha:** o que dá para fazer com um item da lista (Editar, Apagar, Anotar, Adicionar) é um botão secundário com
+  o nome da ação, na ponta da linha. Nunca só um ícone, nem a linha inteira clicável: a setinha ao lado do tempo foi
+  confundida com uma lista de opções. A seta `down` fica só em quem abre uma lista ("Adicionar faixa").
+- **Apagar:** a pergunta toma o lugar da linha, com "Cancelar" onde estava o "Apagar", para um clique duplo não apagar.
 - **Hover / Focus:** não há hover desenhado nos botões da página; o cursor vira mão. O foco do teclado é
   o contorno âmbar (ver Navegação).
 - **Disabled:** o degradê do principal é apagado a 45 % sobre o fundo (`update_page.py`).
@@ -487,11 +493,13 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   em Archivo 46 (38 se não couber) e o tempo; à direita, numa coluna de 210 px, os presets da música em pílulas ou, com
   uma faixa nova aberta, "Adicionar" e "Ignorar". Sem nada aberto, a última música, com a luz apagada.
 - **Música (linha):** 58 de altura, o nome (14/600) sobre os presets (12,5, muted), a situação (ponto âmbar = aprendendo,
-  `check` verde = pronta), quando foi a última vez ("aberta agora" em verde) e o tempo. Um clique abre as opções na
-  própria lista, num fundo stage de raio 12, com os rótulos numa coluna de 104 px.
-- **Sessão recente (linha):** 32 de altura, com o dia (muted), o preset a partir de 142 px, o tempo e, na ponta, o ícone `pen`
-  de 15 em icon-off (âmbar com a anotação aberta). A anotação fica embaixo do preset (13, text-lead); num painel com
-  menos de 520 px por dentro, ela usa a largura toda dele. O lápis abre um campo na própria linha, com "Guardar" ao lado.
+  `check` verde = pronta), quando foi a última vez ("aberta agora" em verde), o tempo e os botões "Editar" e "Apagar". As
+  colunas têm título (Situação, Última vez, Tempo tocado; Label, 24 de altura). "Editar" abre as opções na própria lista,
+  num fundo stage de raio 12, com os rótulos numa coluna de 104 px e "Guardar" no fim.
+- **Sessão recente (linha):** 48 de altura, com o dia (muted), o preset a partir de 142 px, o tempo e o botão "Anotar"
+  ("Editar", se já há anotação). A anotação fica embaixo do preset (13, text-lead). Num painel com menos de 520 px por
+  dentro, a sessão tem duas linhas (o preset e, embaixo, o dia e o tempo; 54 de altura) e a anotação usa a largura toda. O
+  botão abre um campo na própria linha, com "Guardar" ao lado.
 - **Prévia do Discord:** reproduz o cartão real nas cores do Discord (card, raio 8, imagem de 64 com o
   amplificador desenhado, quatro linhas, botões de 30 px). Montada pelas mesmas funções que mandam a
   atividade. Embaixo, tracinhos de 16 × 4 indicam o cartão do rodízio (âmbar o atual).

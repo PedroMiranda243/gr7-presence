@@ -397,7 +397,7 @@ class SettingsPage:
     def _repertoire_row(self, t):
         if self._leaving_songs:
             return self._buttons_row(t("set_repertoire_ask"), t("set_repertoire_ask_hint"), [
-                (t("rep_remove_cancel"), lambda: self._leave_songs(None)),
+                (t("rep_cancel"), lambda: self._leave_songs(None)),
                 (t("set_repertoire_erase"), lambda: self._leave_songs(True)),
                 (t("set_repertoire_keep"), lambda: self._leave_songs(False))])
         return self._switch_row(t, "repertoire", t("set_repertoire"), t("set_repertoire_hint"), toggle=self._toggle_songs)
