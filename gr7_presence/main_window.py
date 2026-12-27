@@ -331,7 +331,7 @@ class MainWindow:
         # janela nascer noutro, ou for levada para outro, o `_check_scale` acerta.
         self.scale = self._sized_for = s = max(1.0, self.win.winfo_fpixels("1i") / 96)     # `_sized_for`: a escala do tamanho da janela
         self._min_size = min_size
-        self._wanted = size                         # o tamanho lógico pedido, e os pixels que couberam na tela
+        self._wanted = size                         # o tamanho lógico que a pessoa quer, e os pixels dados à janela
         size, min_size = ((round(w * s), round(h * s)) for w, h in (size, min_size))
         geometry = open_geometry(size, min_size, screen_room())
         self._given = tuple(map(int, geometry.split("+")[0].split("x")))
@@ -459,8 +459,8 @@ class MainWindow:
 
     # ---- a escala do monitor --------------------------------------------------------------------
     def _check_scale(self) -> None:
-        """Cada monitor pode ter uma escala, e o Windows só avisa: quem muda o tamanho é o programa. Espera a pessoa soltar a
-        janela; mudando no meio do arrasto, ela ficaria pulando de tamanho na divisa entre os dois."""
+        """Cada monitor pode ter uma escala, e quem redesenha a janela na escala nova é o programa. Espera a pessoa soltar a janela:
+        no meio do arrasto, ela ficaria pulando de tamanho na divisa entre os dois."""
         state = self.win.state()
         if state not in ("normal", "zoomed"):
             return
@@ -470,6 +470,10 @@ class MainWindow:
         hwnd = int(self.win.wm_frame(), 16)
         scale = max(1.0, screen_scale(hwnd))
         filling = state == "zoomed" or snapped(hwnd)        # o tamanho é o da tela; o dela se acerta quando voltar ao normal
+        if scale == self._sized_for and not filling:
+            now = self.win.winfo_width(), self.win.winfo_height()
+            if now != self._given:            # a pessoa mudou o tamanho: vale o dela
+                self._given, self._wanted = now, (now[0] / scale, now[1] / scale)
         if scale == self.scale and (scale == self._sized_for or filling):
             return
         self.close_menu()
@@ -486,13 +490,12 @@ class MainWindow:
         self._update_thumb()
 
     def _resize_for(self, scale: float, room: tuple[int, int, int, int] | None) -> None:
-        now = self.win.winfo_width(), self.win.winfo_height()
-        if now != self._given:                # a pessoa mudou o tamanho desde a última vez: vale o dela
-            self._wanted = now[0] / self._sized_for, now[1] / self._sized_for
+        """Parte sempre do tamanho guardado antes da troca, e nunca do que a janela tem agora: num arrasto com o mouse, o Windows já
+        a aumentou no caminho, e ela cresceria duas vezes."""
         size, smallest = ((round(w * scale), round(h * scale)) for w, h in (self._wanted, self._min_size))
         self._given, self._sized_for = fit(size, smallest, room), scale
         self.win.minsize(*smallest)
-        self.win.geometry(moved_geometry(self._given, (self.win.winfo_x(), self.win.winfo_y(), now[0]), room))
+        self.win.geometry(moved_geometry(self._given, (self.win.winfo_x(), self.win.winfo_y(), self.win.winfo_width()), room))
 
     # ---- desenho ------------------------------------------------------------------------------
     def request_render(self, delay: int = 15) -> None:

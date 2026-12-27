@@ -387,6 +387,25 @@ class ScaleTest(unittest.TestCase):
         self.go(1.0)
         self.assertEqual(self.size(), (520, 360))
 
+    def test_windows_already_changed_the_size(self):
+        """Arrastada com o mouse, a janela chega ao outro monitor já no tamanho novo (960 virava 1500, e não 1200)."""
+        for scale, size, twice in ((1.25, (600, 400), 1), (1.0, (480, 320), 2), (1.25, (600, 400), 3)):
+            self.moving, self.monitor = True, scale
+            self.win.win.geometry(f"{size[0]}x{size[1]}")
+            self.settle()
+            self.moving = False
+            self.settle()
+            self.assertEqual((self.win.scale, self.size()), (scale, size), f"travessia {twice}")
+
+    def test_size_chosen_with_the_mouse_counts_after_letting_go(self):
+        self.moving = True
+        self.win.win.geometry("520x360")
+        self.settle()
+        self.moving = False
+        self.settle()
+        self.go(1.25)
+        self.assertEqual(self.size(), (650, 450))
+
     def test_small_screen_does_not_shrink_it_for_good(self):
         self.room = (0, 0, 560, 350)
         self.go(1.25)

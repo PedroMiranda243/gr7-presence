@@ -244,10 +244,14 @@ pela escala do Windows. Não desenhe com tamanhos fixos em pixels de tela, e con
 escala (`tests/test_stats_page.py` desenha em 1×, 1,25×, 1,5× e 2×).
 
 **A janela fica pequena no segundo monitor.** Cada monitor pode ter uma escala. O programa é DPI aware por monitor, então o Windows não
-amplia nada: só avisa, e o Tk não muda a janela nem o `winfo_fpixels`, que continua o do monitor principal (medido). Quem acerta é o
+amplia o desenho, e o `winfo_fpixels` do Tk continua o do monitor principal (medido). Quem acerta é o
 `_check_scale` do `main_window.py`, com a pessoa já tendo soltado a janela. Não guarde a escala fora do `MainWindow.scale`: ela muda com
 a janela aberta. E, ao pedir um tamanho ou lugar novo, chame `update_idletasks()` em seguida: se o `-topmost` mudar antes de o Tk
 aplicar o pedido, ele se perde (medido também).
+
+**A janela cresce duas vezes ao trocar de monitor.** Movida por código, ela chega com o tamanho de antes; arrastada com o mouse, o
+Windows a aumenta no caminho (medido), e o programa aumentava de novo: 960 virava 1500, e não 1200. O dono do projeto achou no primeiro arrasto; o teste, que movia
+por código, não. O tamanho novo sai do que foi guardado antes da troca (`_wanted`), nunca do que a janela tem na hora.
 
 **A prévia dos Ajustes mostra uma coisa e o Discord outra.** A prévia monta os cartões com as mesmas
 funções que mandam a atividade (`build_cards` e `build_activity`); não escreva uma segunda versão das
