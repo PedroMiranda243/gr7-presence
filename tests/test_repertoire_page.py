@@ -383,6 +383,19 @@ class RepertoirePageTest(Page):
                 pick(options[-1][0])
         self.assertEqual(len(set(seen)), 23)
 
+    def test_other_versions_say_what_they_are_for(self):
+        """O título sozinho não foi entendido; e o preset, que só conta sem faixa, avisa isso quando está ali."""
+        told = []
+        self.rep.put(replace(self.song("a"), presets=()))
+        with mock.patch.object(K.Painter, "paragraph", lambda p, x, y, text, *a: told.append(text) or 0):
+            self.click("edit:a")
+            self.render()
+            self.assertIn("O tempo tocado com elas também soma aqui.", told)
+            self.rep.put(replace(self.song("a"), presets=("Solo com Eco",)))
+            told.clear()
+            self.render()
+        self.assertTrue([text for text in told if text.endswith("Um preset só conta sem faixa aberta no Tape Deck.")])
+
     def test_the_stage_is_not_repeated_in_what_counts_time(self):
         self.rep.put(replace(self.song("a"), stage=Setup("Riff Pesado", r"D:\Faixas\Estrada de Terra.mp3")))
         self.click("edit:a")

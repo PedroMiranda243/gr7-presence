@@ -455,7 +455,7 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   usa a mesma forma num tom um pouco mais escuro (btn-stage) e pode ter ícone de 13 px e a seta da lista.
 - **Ação de uma linha:** o que dá para fazer com um item da lista (Editar, Apagar, Anotar, Adicionar) é um botão secundário com
   o nome da ação, na ponta da linha. Nunca só um ícone, nem a linha inteira clicável: a setinha ao lado do tempo foi
-  confundida com uma lista de opções. A seta `down` fica só em quem abre uma lista ("Adicionar faixa").
+  confundida com uma lista de opções. A seta `down` fica só em quem abre uma lista ("Juntar outra faixa").
 - **Apagar:** a pergunta toma o lugar do cartão (ou do pé do quadro), com "Cancelar" onde estava o "Apagar", para um clique duplo
   não apagar. Além disso, a janela ignora o segundo clique de um duplo clique quando a página mudou e ele cairia em outro botão.
 - **Hover / Focus:** não há hover desenhado nos botões da página; o cursor vira mão. O foco do teclado é
@@ -507,8 +507,8 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   novo" e "Fechar"; "Palco pronto." em verde, por 20 s; o que falta ajustar em âmbar, no palco do alto, por até 10 min.
 - **Quadro da música:** o que "Editar" e "Nova música" abrem, com 24 de respiro. Duas metades com um fio no meio: "A música" (nome,
   situação, anotação) e "O palco" (preset, backing track, velocidade, tom, repetir). Rótulo em cima do campo (12,5/600, muted).
-  Embaixo, "Também contam tempo" (as outras faixas e presets da música) e o pé, com "Apagar música" à esquerda e "Guardar" à
-  direita. Ele abre sempre à vista: a página rola até ele.
+  Embaixo, "Outras versões desta música" (as outras faixas e presets dela), com uma linha que diz para que serve (12,5, muted), e o
+  pé, com "Apagar música" à esquerda e "Guardar" à direita. Ele abre sempre à vista: a página rola até ele.
 - **Sessão recente (linha):** 48 de altura, com o dia (muted), o preset a partir de 142 px, o tempo e o botão "Anotar"
   ("Editar", se já há anotação). A anotação fica embaixo do preset (13, text-lead). Num painel com menos de 520 px por
   dentro, a sessão tem duas linhas (o preset e, embaixo, o dia e o tempo; 54 de altura) e a anotação usa a largura toda. O

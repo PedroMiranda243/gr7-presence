@@ -634,15 +634,17 @@ class RepertoirePage:
         if not draft or items:                  # numa música nova, a faixa e o preset do palco bastam
             items += [("add_tracks", t("rep_join"))] if loose else []
             items += [("add_presets", t("rep_link_preset", name=link))] if link else []
-        label_w = m.measure(t("rep_also"), FORM) + 16
-        extras, extras_h = self._flow(m, items, w - 2 * FORM_PAD - label_w) if items else ([], 0.0)
+        extras, extras_h = self._flow(m, items, w - 2 * FORM_PAD) if items else ([], 0.0)
+        hint = t("rep_also_hint_preset" if any(kind.endswith("presets") for kind, _text in items) else "rep_also_hint")
+        top = 20 + K.paragraph_height(m, hint, SUB, w - 2 * FORM_PAD) + 10          # o título e a explicação, em cima deles
+        extras_h += top if extras else 0
         shared = [name for name in s.presets if any(name in o.presets for o in v.songs if o.id != s.id)]
         warning = t("rep_preset_shared", names=", ".join(shared)) if shared else None
         warning_h = K.paragraph_height(m, warning, NOTE, w - 2 * FORM_PAD) if warning else 0.0
         more_h = (16 + extras_h if extras else 0) + (12 + warning_h if warning else 0) + (16 if extras or warning else 0)
         body = max(3 * (LABEL_H + 34 + ROW_GAP) - ROW_GAP + 2, stage["h"])
-        return {"cw": cw, "stage": stage, "loose": loose, "link": link, "label_w": label_w, "extras": extras, "extras_h": extras_h,
-                "warning": warning, "body": body, "more_h": more_h, "h": 54 + body + 24 + more_h + FOOT_H}
+        return {"cw": cw, "stage": stage, "loose": loose, "link": link, "hint": hint, "top": top, "extras": extras,
+                "extras_h": extras_h, "warning": warning, "body": body, "more_h": more_h, "h": 54 + body + 24 + more_h + FOOT_H}
 
     def _draw_form(self, p: K.Painter, x: float, y: float, w: float, s: Song, form: dict, regions: list, fields: list,
                    t: Translator) -> None:
@@ -679,9 +681,10 @@ class RepertoirePage:
         if form["more_h"]:
             p.hline(lx, end, cy, K.PANEL_LINE)
         if form["extras"]:
-            p.text(lx, cy + 16 + (34 - FORM.size * FORM.line) / 2, t("rep_also"), FORM)
+            p.text(lx, cy + 16, t("rep_also"), FORM)
+            p.paragraph(lx, cy + 16 + 20, form["hint"], SUB, end - lx)
             for dx, dy, iw, kind, text in form["extras"]:
-                ix, iy = lx + form["label_w"] + dx, cy + 16 + dy
+                ix, iy = lx + dx, cy + 16 + form["top"] + dy
                 if kind == "add_tracks":
                     self._button(p, ix, iy, text, lambda ix=ix, iy=iy: self._pick_track(ix, iy, form["loose"], p.s, t), kind,
                                  regions, width=iw, arrow=True)
