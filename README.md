@@ -63,17 +63,21 @@ Precisa de Windows 10 ou 11, do Guitar Rig 7 e do Discord desktop (o Discord no 
 
 **Estatísticas:** quanto você tocou, a meta do dia, os dias seguidos, as conquistas mais recentes, o calendário e os presets e amps que você mais usa.
 
-![A página Estatísticas: o gráfico dos últimos 14 dias com a linha da meta, os dias seguidos, a linha de conquistas e o calendário](docs/imagens/estatisticas.png)
+![A página Estatísticas: o gráfico dos últimos 14 dias com a linha da meta, os dias seguidos, a linha de conquistas, o calendário e os presets mais tocados](docs/imagens/estatisticas.png)
+
+**Repertório:** as suas músicas, quanto tempo você passou em cada uma e, num clique, o Guitar Rig pronto com o preset e a faixa dela. Vem desligado: ligue na própria página.
+
+![A página Repertório: a música aberta agora e um cartão para cada música, com o tempo de prática, o preset, a faixa e o botão Deixar palco pronto](docs/imagens/repertorio.png)
 
 **Conquistas:** o seu nível de músico, a conquista mais recente e uma medalha para cada conquista, na cor do nível, com quanto falta para o próximo.
 
-![A página Conquistas: o nível de músico, a mais recente e as medalhas dos grupos Prática, Constância, Meta e Horários](docs/imagens/conquistas.png)
+![A página Conquistas: o nível de músico, a mais recente e as medalhas dos grupos Prática e Constância](docs/imagens/conquistas.png)
 
 **Ajustes:** o que aparece no perfil e como, com a prévia ao lado do jeito que o Discord vai mostrar.
 
 ![A página Ajustes: as opções do que aparece no perfil e, ao lado, a prévia do cartão no Discord](docs/imagens/ajustes.png)
 
-As imagens usam presets e um histórico de exemplo.
+As imagens usam presets, músicas e um histórico de exemplo.
 
 ## Configuração
 
