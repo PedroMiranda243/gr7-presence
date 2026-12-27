@@ -267,14 +267,14 @@ class StageViewTest(Page):
         p, t = K.Painter(300, 60, 1.0), Translator("pt")
         with mock.patch.object(p, "icon") as icon:
             self.page.stage_view.draw_opens(p, 0, 0, 300, self.page.stage_view.opens(p, Setup(preset="Riff", file=self.FILE), 300, t))
-        self.assertEqual([(c.args[0], c.args[3]) for c in icon.call_args_list], [("pick", 16), ("note", 16)])
+        self.assertEqual([(c.args[0], c.args[3]) for c in icon.call_args_list], [("stack", 18), ("note", 18)])
 
     def test_what_the_button_opens(self):
         view, t, m = self.page.stage_view, Translator("pt"), K.Painter(1, 1, 1.0)
         opens = lambda w=370, **setup: [(icon, text or nothing, extra) for icon, text, nothing, extra in view.opens(m, Setup(**setup), w, t)]
-        self.assertEqual(opens(), [("pick", "Sem palco ainda", "")])
-        self.assertEqual(opens(preset="Riff"), [("pick", "Riff", ""), ("note", "Sem faixa", "")])
-        self.assertEqual(opens(file=self.FILE, speed=80), [("pick", "Sem preset", ""), ("note", "Valsa.mp3", "  ·  80 %")])
+        self.assertEqual(opens(), [("stack", "Sem palco ainda", "")])
+        self.assertEqual(opens(preset="Riff"), [("stack", "Riff", ""), ("note", "Sem faixa", "")])
+        self.assertEqual(opens(file=self.FILE, speed=80), [("stack", "Sem preset", ""), ("note", "Valsa.mp3", "  ·  80 %")])
         self.assertEqual(opens(200, file=self.FILE, speed=80, repeat=REPEAT_PART, end=9)[1:],
                          [("note", "Valsa.mp3", ""), ("", "", "80 %  ·  repete de 0:00 a 0:09")])       # não cabe ao lado: desce
         for link, name in (("https://www.youtube.com/watch?v=x", "Vídeo do YouTube"), ("https://youtu.be/x", "Vídeo do YouTube"),

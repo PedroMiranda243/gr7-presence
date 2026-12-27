@@ -516,7 +516,7 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
 - **Painel da anotação:** desliza de baixo do botão dela, por cima do cartão, sem mudar nada de lugar: field, contorno sheet-line, raio 12, 10 de recuo
   de cada lado, texto 13 em text-lead com 14 × 11 de respiro. Da altura do texto, e nunca menos de 45 (cobre as duas linhas do cartão). Fecha no
   próprio botão, com Esc ou com um clique fora, e esse clique vale: os botões do cartão continuam à vista. Um por vez.
-- **O que o palco abre:** duas linhas de ícone (16, âmbar, todos do mesmo tamanho) e texto (13): `pick` (a palheta) e o preset; `note` e o arquivo, com os ajustes ao
+- **O que o palco abre:** duas linhas de ícone (18, âmbar, todos do mesmo tamanho) e texto (13): `stack` (a caixa angulada com o cabeçote, de traço 1.4) e o preset; `note` e o arquivo, com os ajustes ao
   lado em muted ("80 % · tom −2"), ou `play` e "Vídeo do YouTube". O que falta fica em faint ("Sem faixa"). Se os ajustes não
   cabem ao lado do nome, descem para uma linha deles.
 - **Recados do palco pronto (13/600):** trabalhando, em âmbar, no lugar dos botões (e os outros "Deixar palco pronto" ficam
