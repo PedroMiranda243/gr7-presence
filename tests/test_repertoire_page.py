@@ -108,6 +108,18 @@ class StageViewTest(Page):
         self.assertEqual((self.song("a").stage.file, self.song("a").tracks, self.song("b").tracks),
                          (self.FILE, ("Estrada de Terra",), ("Valsa",)))
 
+    def test_tells_when_the_file_is_not_what_its_name_says(self):
+        self.click("edit:a")
+        height = self.render().image.height
+        with mock.patch("gr7_presence.stage_view.track_problem", return_value="stage_is_wav") as look:
+            self.page.stage_view.set_file(self.song("a"), self.FILE)
+            told = self.render().image.height
+            self.render()
+        look.assert_called_once_with(self.FILE)                     # uma vez por arquivo, e não a cada desenho
+        self.page.stage_view.set_file(self.song("a"), r"D:\Faixas\Outra.mp3")
+        self.assertGreater(told, self.render().image.height)
+        self.assertGreater(told, height)
+
     def test_new_song_from_the_file(self):
         self.click("new")
         self.page.stage_view.set_file(self.page.find(self.page.open_id), self.FILE)

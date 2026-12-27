@@ -230,6 +230,15 @@ class OpenTest(StageCase):
         self.assertEqual((status.state, status.text, self.ended), (FAILED, "stage_err_track", [status]))
         self.assertIsNone(self.stage._on_stage)
 
+    def test_a_track_with_the_wrong_ending_is_explained(self):
+        """Um .wav chamado .mp3: o Tape Deck recusa, e sem a explicação a pessoa não tem como saber por quê."""
+        self.track.write_bytes(b"RIFF\0\0\0\0WAVEfmt ")
+        self.window.fails = "track"
+        status = self.run_stage(self.song(file=str(self.track)))
+        self.assertEqual((status.state, status.text), (FAILED, "stage_is_wav"))
+        says = status_text(status, Setup(), Translator("pt"))
+        self.assertTrue(says.startswith(STRINGS["pt"]["stage_err_track"]) and ".wav" in says, says)
+
     def test_needs_the_screen_reading(self):
         window = self.window
         class NoOcr(window):
@@ -347,10 +356,24 @@ class DeckTest(unittest.TestCase):
             self.assertAlmostEqual(S.duration(str(path)) or 3.0, 3.0, delta=0.1)     # sem tocador na CI: None
             self.assertIsNone(S.duration(str(path.with_name("não existe.wav"))))
 
+    def test_what_a_track_is_inside(self):
+        aac, video = b"\xff\xf1\x50\x80", b"\0\0\0\x20ftypM4A "
+        cases = (("a.wav", b"RIFF\0\0\0\0WAVE", None), ("a.mp3", b"RIFF\0\0\0\0WAVE", "wav"), ("a.WAV", b"RIFF\0\0\0\0WAVE", None),
+                 ("a.mp3", b"ID3\x04", None), ("a.mp3", b"\xff\xfb\x90\x64", None), ("a.wav", b"ID3\x04", "mp3"),
+                 ("a.aiff", b"FORM\0\0\0\0AIFC", None), ("a.mp3", b"FORM\0\0\0\0AIFF", "aif"), ("a.mp3", video, "other"),
+                 ("a.mp3", aac, "other"), ("a.mp3", b"OggS", "other"), ("a.mp3", b"", None), ("a.mp3", b"nada que eu conheca", None))
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, content, kind in cases:
+                path = Path(tmp) / name
+                path.write_bytes(content)
+                with self.subTest(name, content=content[:12]):
+                    self.assertEqual(S.track_problem(str(path)), kind and f"stage_is_{kind}")
+            self.assertIsNone(S.track_problem(str(Path(tmp) / "sumiu.mp3")))
+
     def test_every_message_exists(self):
         import re
         source = "".join((Path(S.__file__).with_name(n)).read_text(encoding="utf-8") for n in ("stage.py", "gr7_window.py", "stage_view.py", "app.py"))
-        keys = set(re.findall(r'"(stage_[a-z0-9_]+)"', source))
+        keys = set(re.findall(r'"(stage_[a-z0-9_]*[a-z0-9])"', source)) | {f"stage_is_{kind}" for kind in ("wav", "mp3", "aif", "other")}
         self.assertGreater(len(keys), 30)
         for lang, strings in STRINGS.items():
             self.assertEqual(sorted(k for k in keys if k not in strings), [], lang)

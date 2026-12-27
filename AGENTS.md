@@ -300,6 +300,13 @@ perder: as setas de desfazer e refazer apagadas (`untouched`) e o som do arquivo
 do preset, e a Loop Machine fica no fim do rack quando o preset muda. O `gr7_edit.py` troca só o que o Guitar Rig troca (conferido
 comparando com o que ele grava). O arquivo pode ter sobras de uma gravação maior depois do último bloco: não é defeito.
 
+**A faixa existe e o Tape Deck não abre.** Um arquivo que por dentro é .wav e se chama .mp3 falhou no primeiro teste do dono do projeto,
+pelo arquivo de estado e pela janela; o .wav de verdade abriu em seguida. O `track_problem` compara o começo do arquivo com o final do
+nome, e avisa sem impedir: não medimos se o Guitar Rig recusa todos.
+
+**O preset tem o rack num formato um pouco diferente.** Os do Guitar Rig fecham as seções sempre com o mesmo recuo; os montados por outro
+programa, não. Não conte com espaços ao procurar uma seção do XML.
+
 **O Guitar Rig demora mais de 1 minuto para abrir.** Com o disco ocupado (um arquivo grande sendo extraído), a janela aparece e fica
 parada. O `PrintWindow` espera junto, sem limite: pergunte antes com `SendMessageTimeout` (`GuitarRigWindow.responding`).
 

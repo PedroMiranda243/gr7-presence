@@ -92,8 +92,8 @@ def _part(rack: str, name: str) -> re.Match | None:
 
 
 def _section(rack: str, tag: str) -> re.Match:
-    """A seção inteira, da linha da abertura à linha do fechamento com o mesmo recuo."""
-    found = re.search(rf"\n( *)<{tag}\b[^>]*>.*?\n\1</{tag}>", rack, re.S)
+    """A seção inteira. O recuo não importa: um preset que não saiu do Guitar Rig pode ter outro."""
+    found = re.search(rf"\n[ \t]*<{tag}\b[^>]*>.*?</{tag}>", rack, re.S)
     if not found:
         raise ValueError(f"rack sem {tag}")
     return found
@@ -113,7 +113,7 @@ def with_preset(rack: str, preset: str) -> str:
     old, new = _section(rack, "non-fix-components"), _section(preset, "non-fix-components").group(0)
     looper = old.group(0).find(LOOP_MACHINE)
     if looper >= 0 and LOOP_MACHINE not in new:
-        new = new[:new.rfind("\n")] + old.group(0)[looper:]
+        new = new[:new.rfind("</")].rstrip() + old.group(0)[looper:]
     rack = _put(rack, old, new)
     return _put(rack, _section(rack, "realtimecontroldb"), _section(preset, "realtimecontroldb").group(0))
 

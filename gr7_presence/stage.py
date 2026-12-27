@@ -109,6 +109,27 @@ def duration(path: str) -> float | None:
         send("close gr7palco", None, 0, None)
 
 
+def track_problem(path: str) -> str | None:
+    """A chave do aviso, se por dentro o áudio não é o que o final do nome diz: o Tape Deck pode recusá-lo, sem explicar.
+    Acontece com faixa baixada ou convertida, como um .wav chamado .mp3."""
+    try:
+        with open(path, "rb") as file:
+            head = file.read(12)
+    except OSError:
+        return None
+    if head[:4] in (b"RIFF", b"RF64") and head[8:] == b"WAVE":
+        kind = "wav"
+    elif head[:4] == b"FORM" and head[8:] in (b"AIFF", b"AIFC"):
+        kind = "aif"
+    elif head[:3] == b"ID3" or len(head) > 1 and head[0] == 0xFF and head[1] >= 0xE0 and head[1] & 6:
+        kind = "mp3"
+    elif head[4:8] == b"ftyp" or head[:4] in (b"OggS", b"fLaC", b"\x1aE\xdf\xa3") or head[:1] == b"\xff" and head[1:2] >= b"\xf0":
+        kind = "other"                     # M4A, Ogg, FLAC, WebM, AAC
+    else:
+        return None
+    return None if Path(path).suffix.lower().replace(".aiff", ".aif") == f".{kind}" else f"stage_is_{kind}"
+
+
 def make_deck(setup: Setup, length: Callable[[str], float | None]) -> tuple[Deck, tuple[str, ...]]:
     """O Tape Deck da música, e o que não deu para pôr nele (o trecho, se ele não cabe na faixa)."""
     if not setup.file:
@@ -129,6 +150,8 @@ def clock(seconds: float) -> str:
 
 def status_text(status: Status, setup: Setup, t: Translator) -> str:
     """O recado de um estado, com o que falta ajustar no Tape Deck."""
+    if status.text.startswith("stage_is_"):
+        return f"{t('stage_err_track')} {t(status.text)}"
     if not status.left:
         return t(status.text)
     says = {"speed": lambda: t("stage_left_speed", n=setup.speed), "pitch": lambda: t("stage_left_pitch", n=signed(setup.pitch)),
@@ -178,8 +201,9 @@ class Stage:
             left = self._prepare(song, replace_unsaved)
             end = Status(song.id, DONE, "stage_done", left)
         except StageError as exc:
-            log.info("Palco pronto não terminou: %s", exc.key)
-            end = Status(song.id, ASKING if exc.key.startswith("stage_ask") else FAILED, exc.key)
+            key = exc.key == "stage_err_track" and track_problem(song.stage.file) or exc.key
+            log.info("Palco pronto não terminou: %s", key)
+            end = Status(song.id, ASKING if key.startswith("stage_ask") else FAILED, key)
         except Exception as exc:           # sem a mensagem: ela pode ter o caminho da faixa
             where = traceback.extract_tb(exc.__traceback__)[-1]
             log.error("Falha no palco pronto: %s em %s:%s", type(exc).__name__, Path(where.filename).name, where.lineno)

@@ -15,7 +15,7 @@ from .live import clean_track_name
 from .preset_library import PresetLibrary
 from .repertoire import LINK_MAX, NAME_MAX, PITCHES, REPEAT_ALL, REPEAT_PART, SPEEDS, Setup, Song
 from .settings_page import valid_url
-from .stage import ASKING, AUDIO_FILES, DONE, FAILED, RUNNING, Stage, clock, signed, status_text
+from .stage import ASKING, AUDIO_FILES, DONE, FAILED, RUNNING, Stage, clock, signed, status_text, track_problem
 
 SPEED_STEP = 5
 RESULTS = 6                 # presets à mostra na busca
@@ -27,6 +27,7 @@ TITLE = K.Style(14, 600, K.TEXT, line=1.35)
 LABEL = K.Style(13, 500, K.TEXT_SOFT, line=1.35)
 VALUE = K.Style(13.5, 600, K.TEXT, line=1.35)
 NOTE = K.Style(13, 400, K.MUTED, line=1.45)
+PROBLEM = K.Style(13, 500, K.BAD, line=1.45)
 SEGMENT = K.Style(12.5, 600, K.MUTED, line=1.25)      # o do ui_kit.segmented, para medir antes de desenhar
 SAYS = {RUNNING: K.Style(13, 600, K.AMBER, line=1.4), ASKING: K.Style(13, 600, K.TEXT, line=1.4),
         DONE: K.Style(13, 600, K.GREEN, line=1.4), FAILED: K.Style(13, 600, K.ORANGE, line=1.4)}
@@ -72,11 +73,18 @@ class StageView:
         self.search = ""
         self.link = ""                     # o link enquanto não serve
         self._seen = None
+        self._problems: dict[str, str | None] = {}       # o que cada arquivo tem de errado, lido uma vez por música aberta
 
     # ---- ações -----------------------------------------------------------------------------------
     def reset(self) -> None:
         """Outra música aberta: o que estava escrito na busca era da anterior."""
         self.search = self.link = ""
+        self._problems.clear()
+
+    def _problem(self, path: str) -> str | None:
+        if path not in self._problems:
+            self._problems[path] = track_problem(path)
+        return self._problems[path]
 
     def _prepare(self, song_id: str, force: bool = False) -> None:
         self.page.save_typed()
@@ -188,6 +196,9 @@ class StageView:
         found = [] if setup.preset else find_presets(self.library, self.search)
         results, results_h = self.page._flow(m, tuple(found), None, w) if found else ([], 0.0)
         lines = {"title": 34, "preset": 34 + (4 + results_h if found else 0), "track": 34}
+        problem = self._problem(setup.file) if setup.file else None
+        if problem:
+            lines["problem"] = K.paragraph_height(m, t(problem), PROBLEM, w)
         if setup.file:
             lines |= {"tune": 34, "repeat": 36}
             if setup.speed != 100 or setup.pitch or setup.repeat == REPEAT_PART:
@@ -258,6 +269,9 @@ class StageView:
         y += lines["track"] + 12
         if not setup.file:
             return
+        if "problem" in lines:
+            p.paragraph(fx, y, t(self._problem(setup.file)), PROBLEM, w)
+            y += lines["problem"] + 12
 
         label("stage_speed")
         x = stepper(fx, f"{setup.speed} %", "speed", setup.speed, SPEED_STEP, SPEEDS) + 28

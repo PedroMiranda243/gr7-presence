@@ -46,6 +46,16 @@ class BuildStateTest(unittest.TestCase):
         self.assertEqual([mark(part) for part in ("Macros", "Preset Volume", "Tuner")], ["preset", "preset", "estado"])
         self.assertIn('<control mark="preset"/>', rack)
 
+    def test_preset_with_another_indentation(self):
+        """Presets montados por outros programas fecham a seção com outro recuo, ou com tudo numa linha só."""
+        usual = full_rack("preset", FUNK["components"])
+        for old, new in (("\n    </non-fix", "\n      </non-fix"), ("\n    </non-fix", "</non-fix"), ("\n  </realtime", "\n</realtime")):
+            with self.subTest(new):
+                rack = rack_of(self.build(rack=usual.replace(old, new)))
+                self.assertEqual(rack.count("</non-fix-components>"), 1)
+                self.assertEqual([rack.count(f'name="{name}"') for name in ("Plex", "Loop Machine Pro")], [1, 1])
+                self.assertIn('<control mark="preset"/>', rack)
+
     def test_the_loop_machine_stays(self):
         rack = rack_of(self.build())
         self.assertIn('mark="da pessoa"', rack)
