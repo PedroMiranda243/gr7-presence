@@ -199,9 +199,7 @@ class StageView:
     def draw_opens(p: K.Painter, x: float, y: float, w: float, lines: list[tuple]) -> None:
         for icon, text, nothing, extra in lines:
             color = K.AMBER if text else K.DIM
-            if icon == "pick":
-                p.icon(icon, x - 1, y - 1, 19, color)
-            elif icon:
+            if icon:
                 p.icon(icon, x, y + 1, 16, color)
             style, tw = (OPENS if text else NOTHING), 0.0
             if icon:
