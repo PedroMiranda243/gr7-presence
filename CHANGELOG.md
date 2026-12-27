@@ -54,6 +54,7 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 - A rodinha do mouse não empurra mais a página para baixo quando ela já cabe inteira na janela, o que deixava um vazio em cima.
 - O preset não aparece mais entre colchetes, como "[Nome]", logo depois de abrir o Guitar Rig. Acontecia quando ele tinha sido
   fechado com o som marcado com * (não salvo).
+- Em **Ajustes**, o texto embaixo da prévia do cartão não sai mais cortado num monitor de 125 % com 5 cartões no rodízio.
 
 ## [1.6.1] - 2026-12-25
 
