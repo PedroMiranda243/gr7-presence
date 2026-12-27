@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from PIL import ImageColor
+from PIL import Image, ImageColor
 
 from gr7_presence.app import PresenceApp
 from gr7_presence.config import DEFAULTS
@@ -225,6 +225,50 @@ class KeyboardTest(unittest.TestCase):
         self.assertEqual(win._kb, ("page", "days"))
         win._view_press(mock.Mock(x=-100, y=-100))   # o mouse tira o contorno
         self.assertFalse(win.view.find_withtag("kbring"))
+
+
+class ScrollTest(unittest.TestCase):
+    """A rodinha rola a página que não cabe na janela, e só ela."""
+
+    def setUp(self):
+        self.height = 300
+        image = lambda w: Image.new("RGB", (round(w), self.height), K.BG)
+        self.page = types.SimpleNamespace(key="p", icon="note", label_key="nav_stats", focused=None,
+                                          render=lambda w, s, t: K.Rendered(image(w * s), self.height / s, []))
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        self.win = MainWindow(root, [self.page], lambda: Translator("pt"), lambda: None)
+        self.addCleanup(lambda: self.win.alive and self.win.close())
+        root.update()
+        self.win.render_page()
+
+    def wheel(self, clicks: int) -> float:
+        """Gira a rodinha (positivo = para cima) e devolve quanto a página rolou."""
+        for _ in range(abs(clicks)):
+            self.win._wheel(mock.Mock(delta=120 if clicks > 0 else -120))
+        return self.win.view.canvasy(0)
+
+    def test_page_that_fits_stays_in_place(self):
+        for clicks in (5, -5, 20):
+            self.assertEqual(self.wheel(clicks), 0)
+        self.assertEqual(self.win.view.itemcget(self.win._thumb_item, "state"), "hidden")
+
+    def test_long_page_stops_at_both_ends(self):
+        self.height = 2000
+        self.win.render_page()
+        self.assertGreater(self.wheel(-3), 0)
+        self.assertEqual(self.wheel(-99), 2000 - self.win.view.winfo_height())
+        self.assertEqual(self.wheel(99), 0)
+
+    def test_page_that_shrinks_comes_back_to_the_top(self):
+        self.height = 2000
+        self.win.render_page()
+        self.wheel(-99)
+        self.height = 300                                         # apagou a última música, mudou o filtro…
+        self.win.render_page()
+        self.assertEqual(self.win.view.canvasy(0), 0)
+        self.assertEqual(self.wheel(5), 0)
 
 
 if __name__ == "__main__":

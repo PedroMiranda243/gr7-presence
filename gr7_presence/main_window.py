@@ -378,7 +378,8 @@ class MainWindow:
         self._page = rendered
         self._photos["page"] = ImageTk.PhotoImage(rendered.image)
         self.view.itemconfigure(self._page_item, image=self._photos["page"])
-        self.view.configure(scrollregion=(0, 0, rendered.image.width, rendered.image.height))
+        # nunca menor que a janela: o Tk rola a sobra, e a rodinha empurraria a página para baixo
+        self.view.configure(scrollregion=(0, 0, rendered.image.width, max(rendered.image.height, self.view.winfo_height())))
         self._sync_fields(rendered.fields)
         self._update_thumb()
         self._draw_ring()

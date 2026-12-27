@@ -257,6 +257,10 @@ janela da lista, não ao desenho dentro dela, e com o x e o y do evento zerados.
 tratado só no desenho, e o clique fora se perdia. Trate o clique na janela da lista, pelas coordenadas
 de tela (`x_root`, `y_root`). O `MenuTest` de `tests/test_main_window.py` gera esse clique.
 
+**A página desce e deixa um vazio em cima.** Com a área de rolagem (`scrollregion`) menor que o `Canvas`, o Tk deixa rolar a sobra, para
+os dois lados. Só aparece numa página curta ou numa janela grande: passou pelas telas de exemplo, que são imagens, e foi achado pelo dono do
+projeto. A área nunca é menor que a janela, e o `ScrollTest` gira a rodinha numa página curta. Confira a página vazia também.
+
 **O duplo clique aperta o botão seguinte.** Muita gente dá dois cliques em tudo. Se o primeiro muda a página, o segundo cai no que
 apareceu no mesmo lugar: "Guardar" fecha o quadro da música, e ali embaixo pode ficar o "Apagar" ou o "Deixar palco pronto" de outra. O
 `_view_press` do `main_window.py` ignora o segundo clique no mesmo ponto se ele cairia num botão diferente. O botão que pede confirmação
