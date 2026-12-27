@@ -288,7 +288,8 @@ O `tape.py` decide a partir disso.
 - **Sem conseguir ver, vale o que foi visto por último** (minimizado) ou, se nunca deu para ver (sem o OCR), a faixa aberta.
 
 **Alternativas.** Ouvir o som do Guitar Rig: com ASIO, que é como quase todo mundo toca, ele não passa pelo Windows. Ler o tempo que
-anda no Tape Deck: some quando o rack rola ou o Tape Deck está escondido, e a barra não.
+anda no Tape Deck: some quando o rack rola ou o Tape Deck está escondido, e a barra não. Esconder o Tape Deck também para o som
+(conferido pelo dono do projeto): o botão apagado quer mesmo dizer parada.
 
 **Preço.** Depende do desenho da janela, como o palco pronto (D14). Se o botão mudar de lugar, o programa volta a contar a faixa
 aberta. E ele vê a faixa, não a guitarra: tocando sozinha, ela conta.
