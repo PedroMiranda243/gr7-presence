@@ -10,7 +10,9 @@ from gr7_presence.config import DEFAULTS
 from gr7_presence.detector import Target
 from gr7_presence.gr7_state import PresetInfo, PresetReader
 from gr7_presence.live import LiveReading
+from gr7_presence.presence import build_cards
 from gr7_presence.preset_library import PresetLibrary
+from gr7_presence.repertoire import Song
 from gr7_presence.stats import Stats
 
 
@@ -129,6 +131,65 @@ class AchievementsInTheLoopTest(unittest.TestCase):
         with mock.patch.object(self.app.achievements, "maybe_check", side_effect=RuntimeError("defeito")):
             with self.assertLogs("gr7_presence.app", "ERROR"):
                 self.app._check_achievements()      # registra no log e segue
+
+
+class TapeInTheLoopTest(unittest.TestCase):
+    """A faixa esquecida no Tape Deck sai do perfil e para de somar; a que toca, volta."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.app = PresenceApp(FakeConfig(copy.deepcopy(DEFAULTS)), Stats(base / "stats.json"), PresetReader(base / "x.tle"),
+                               PresetLibrary(base, extra_dirs=[]), live_state_path=base / "l.json")
+        self.app.ipc = FakeIpc()
+        self.app.ipc.client_id = DEFAULTS["client_id"]
+        self.app._version = lambda exe: None
+        self.target = Target("standalone", 999_999_999, 1_792_985_871.2)
+        self.app.detector.find = lambda: self.target
+        self.now, self.preset, self.playing, self.tracks = 1_800_000_000.0, "Riff Pesado", False, ["Estrada de Terra"]
+        self.app.live = mock.Mock(minimized=False, read=lambda pid: LiveReading(self.preset, False, self.playing))
+        for target, value in (("app.loaded_tracks", lambda pid: list(self.tracks)), ("app.time.time", lambda: self.now)):
+            patch = mock.patch(f"gr7_presence.{target}", value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def go(self, playing, seconds=5.0, preset=None) -> bool:
+        """Uma volta do loop; devolve se a faixa está entre os cartões."""
+        self.playing, self.preset, self.now = playing, preset or self.preset, self.now + seconds
+        with mock.patch("gr7_presence.app.build_cards", wraps=build_cards) as cards:
+            self.app.tick()
+        return "Estrada de Terra" in cards.call_args.args[5]
+
+    def test_leaves_the_profile_and_comes_back(self):
+        self.assertTrue(self.go(True))
+        self.assertTrue(self.go(False, 240))
+        self.assertFalse(self.go(False, 120))
+        self.assertEqual(self.app.last_state[2], [])                 # a página Repertório vê o mesmo
+        self.assertTrue(self.go(True))
+
+    def test_time_only_goes_to_the_song_being_played(self):
+        self.app.config["repertoire"] = True
+        rep = self.app.repertoire
+        rep.put(Song("a", "Estrada", tracks=("Estrada de Terra",), presets=("Riff Pesado",)))
+        rep.put(Song("b", "Valsa", presets=("Clean Cristalino",)))
+        self.go(True)
+        with mock.patch.object(self.app.stats, "tick", wraps=self.app.stats.tick) as tick:
+            seen = lambda: (tick.call_args.kwargs["tracks"], tick.call_args.kwargs["song"], tick.call_args.kwargs["backing"])
+            self.go(True)
+            self.assertEqual(seen(), (("Estrada de Terra",), None, True))
+            self.go(False, preset="Solto")
+            self.assertEqual(seen(), ((), None, False))              # pausou e foi para um preset que não é dela
+            self.go(False, preset="Clean Cristalino")
+            self.assertEqual(seen(), ((), "b", False))               # o preset de outra música: o tempo é dela
+            self.go(False, preset="Riff Pesado")
+            self.assertEqual(seen(), (("Estrada de Terra",), None, True))
+            self.go(False, 600)
+            self.assertEqual(seen(), ((), None, False))              # esquecida: nem pelo preset dela
+            self.tracks = []
+            self.go(False)
+            self.assertEqual(seen(), ((), "a", False))               # sem faixa aberta, o preset conta
+            self.assertEqual(tick.call_args.args[0], "Riff Pesado")  # a prática do preset nunca parou
 
 
 class AchievementNoticeTest(unittest.TestCase):

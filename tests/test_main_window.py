@@ -14,7 +14,8 @@ from gr7_presence.config import DEFAULTS
 from gr7_presence.gr7_state import PresetReader
 from gr7_presence.i18n import Translator
 from gr7_presence import main_window, ui_kit as K
-from gr7_presence.main_window import ITEM_H, MainWindow, open_geometry, render_menu, render_rail, screen_room
+from gr7_presence.main_window import (ITEM_H, RAIL_W, MainWindow, being_moved, monitor_room, moved_geometry, open_geometry,
+                                      render_menu, render_rail, screen_room, snapped)
 from gr7_presence.preset_library import PresetLibrary
 from gr7_presence.stats import Stats
 from gr7_presence.stats_page import StatsPage
@@ -291,6 +292,207 @@ class ScrollTest(unittest.TestCase):
         self.win.render_page()
         self.assertEqual(self.win.view.canvasy(0), 0)
         self.assertEqual(self.wheel(5), 0)
+
+
+class ScaleTest(unittest.TestCase):
+    """A janela que vai para um monitor com outra escala do Windows, e volta. O monitor aqui é de mentira."""
+
+    def setUp(self):
+        self.monitor, self.room = 1.0, (0, 0, 4000, 3000)
+        self.moving = self.filling = False
+        for name, value in (("screen_scale", lambda _hwnd: self.monitor), ("monitor_room", lambda _hwnd: self.room),
+                            ("being_moved", lambda: self.moving), ("snapped", lambda _hwnd: self.filling),
+                            ("animations_on", lambda: False), ("SETTLE_MS", 10)):
+            patcher = mock.patch.object(main_window, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.drawn = []
+        self.page = types.SimpleNamespace(key="p", icon="note", label_key="nav_stats", focused=None, side_width=120,
+                                          render=self.render, render_side=self.render_side)
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.addCleanup(self.root.destroy)
+        # pequena, para caber também na tela da CI depois de crescer
+        self.win = MainWindow(self.root, [self.page], lambda: Translator("pt"), lambda: None, size=(480, 320), min_size=(400, 240))
+        self.addCleanup(lambda: self.win.alive and self.win.close())
+        self.settle()
+
+    def render(self, width, scale, _t):
+        self.drawn.append((round(width), scale))
+        p = K.Painter(width, 900, scale)
+        p.text(20, 20, "Texto", K.CONTROL)
+        return K.Rendered(p.img, 900, [K.Region(20, 60, 120, 90, lambda: None, "botao")],
+                          fields=[K.Field("campo", 20, 120, 200, 34, "valor")])
+
+    def render_side(self, width, height, scale, _t):
+        return K.Rendered(K.Painter(width, height, scale).img, height, [])
+
+    def settle(self):
+        """Deixa passar os avisos da janela e o que eles agendaram."""
+        end = time.monotonic() + 0.12
+        while time.monotonic() < end:
+            self.root.update()
+            time.sleep(0.005)
+
+    def go(self, scale):
+        self.monitor = scale
+        self.win._check_scale()
+        self.settle()
+
+    def size(self):
+        return self.win.win.winfo_width(), self.win.win.winfo_height()
+
+    def test_everything_grows_and_comes_back_the_same(self):
+        page, rail = self.win._page.image.copy(), self.win._rail.image.copy()
+        self.go(1.25)
+        win = self.win
+        self.assertEqual((win.scale, self.size(), win.win.minsize()), (1.25, (600, 400), (500, 300)))
+        self.assertEqual((win.rail.winfo_width(), win.side.winfo_width()), (round(RAIL_W * 1.25), 150))
+        self.assertEqual(win._page.image.width, win.view.winfo_width())
+        self.assertEqual((win._rail.image.width, win._side.image.width), (win.rail.winfo_width(), 150))
+        self.assertEqual(win.entry_font.cget("size"), -17)
+        x, y = win.view.coords(win._entries["campo"].item)
+        self.assertEqual((x, y), ((20 + 12) * 1.25, (120 + 17) * 1.25))
+        self.go(1.0)
+        self.assertEqual((win.scale, self.size(), win.win.minsize()), (1.0, (480, 320), (400, 240)))
+        self.assertEqual(win._page.image.tobytes(), page.tobytes())           # nem um pixel diferente
+        self.assertEqual(win._rail.image.tobytes(), rail.tobytes())
+
+    def test_same_scale_changes_nothing(self):
+        self.drawn.clear()
+        with mock.patch.object(self.win.win, "geometry") as geometry:
+            self.go(1.0)
+        geometry.assert_not_called()
+        self.assertEqual(self.drawn, [])
+
+    def test_moving_the_window_is_what_checks(self):
+        self.monitor = 1.25
+        self.win.win.geometry("490x330")                  # qualquer aviso de que a janela mudou de lugar ou de tamanho
+        self.settle()
+        self.assertEqual(self.win.scale, 1.25)
+
+    def test_waits_for_the_person_to_let_go(self):
+        self.moving = True
+        self.go(1.25)
+        self.assertEqual((self.win.scale, self.size()), (1.0, (480, 320)))
+        self.moving = False
+        self.settle()                                     # soltou: acerta sozinha, sem outro aviso da janela
+        self.assertEqual((self.win.scale, self.size()), (1.25, (600, 400)))
+
+    def test_keeps_the_size_the_person_chose(self):
+        self.win.win.geometry("520x360")
+        self.settle()
+        self.go(1.25)
+        self.assertEqual(self.size(), (650, 450))
+        self.go(1.0)
+        self.assertEqual(self.size(), (520, 360))
+
+    def test_windows_already_changed_the_size(self):
+        """Arrastada com o mouse, a janela chega ao outro monitor já no tamanho novo (960 virava 1500, e não 1200)."""
+        for scale, size, twice in ((1.25, (600, 400), 1), (1.0, (480, 320), 2), (1.25, (600, 400), 3)):
+            self.moving, self.monitor = True, scale
+            self.win.win.geometry(f"{size[0]}x{size[1]}")
+            self.settle()
+            self.moving = False
+            self.settle()
+            self.assertEqual((self.win.scale, self.size()), (scale, size), f"travessia {twice}")
+
+    def test_size_chosen_with_the_mouse_counts_after_letting_go(self):
+        self.moving = True
+        self.win.win.geometry("520x360")
+        self.settle()
+        self.moving = False
+        self.settle()
+        self.go(1.25)
+        self.assertEqual(self.size(), (650, 450))
+
+    def test_small_screen_does_not_shrink_it_for_good(self):
+        self.room = (0, 0, 560, 350)
+        self.go(1.25)
+        self.assertEqual(self.size(), (560, 350))         # só o que cabe no monitor
+        self.room = (0, 0, 4000, 3000)
+        self.go(1.0)
+        self.assertEqual(self.size(), (480, 320))
+
+    def test_filling_the_screen_only_the_drawing_changes(self):
+        """Maximizada ou encaixada em meia tela, o tamanho é do Windows; o dela se acerta quando voltar ao normal."""
+        self.filling = True
+        self.go(1.25)
+        self.assertEqual((self.win.scale, self.size()), (1.25, (480, 320)))
+        self.assertEqual(self.drawn[-1][1], 1.25)
+        self.filling = False
+        self.win._check_scale()
+        self.settle()
+        self.assertEqual(self.size(), (600, 400))
+        with mock.patch.object(self.win.win, "state", return_value="zoomed"):
+            self.go(1.0)
+        self.assertEqual((self.win.scale, self.size()), (1.0, (600, 400)))
+        with mock.patch.object(self.win.win, "state", return_value="iconic"):
+            self.go(1.5)
+        self.assertEqual(self.win.scale, 1.0)             # minimizada, espera
+
+    def test_same_place_of_the_page_stays_in_view(self):
+        self.win.view.yview_scroll(200, "units")
+        self.go(1.25)
+        self.assertEqual(self.win.view.canvasy(0), 250)
+        self.go(1.0)
+        self.assertEqual(self.win.view.canvasy(0), 200)
+
+    def test_open_list_closes(self):
+        self.win.open_menu(20, 60, 120, [("a", "A"), ("b", "B")], "a", lambda _v: None)
+        self.go(1.25)
+        self.assertIsNone(self.win._menu)
+
+    def test_first_run_window_without_the_rail(self):
+        page = types.SimpleNamespace(key="w", icon="note", label_key="nav_stats", focused=None, render=self.render)
+        win = MainWindow(self.root, [page], lambda: Translator("pt"), lambda: None, size=(480, 320), min_size=(400, 240), rail=False)
+        self.addCleanup(lambda: win.alive and win.close())
+        self.settle()
+        self.monitor = 1.25
+        win._check_scale()
+        self.settle()
+        self.assertEqual((win.win.winfo_width(), win.win.winfo_height(), win.view.winfo_width()), (600, 400, 600))
+
+    def test_changed_in_the_windows_settings(self):
+        """Sem ninguém mexer na janela: a volta de atualização percebe."""
+        self.win.win.after_cancel(self.win._jobs["refresh"])
+        self.monitor = 1.25
+        self.win._refresh()
+        self.assertEqual(self.win.scale, 1.25)
+
+
+class MonitorTest(unittest.TestCase):
+    """As contas e as perguntas ao Windows da troca de monitor."""
+
+    def test_stays_inside_the_new_monitor(self):
+        left = (-1920, 0, 1904, 993)                      # um segundo monitor à esquerda do principal
+        for size, at, expected in (((1200, 912), (-1500, 60, 960), "1200x912+-1620+60"),      # cresce para os dois lados
+                                   ((1200, 912), (-560, 100, 960), "1200x912+-1216+81"),      # tinha um pedaço no principal
+                                   ((1200, 912), (-2100, -20, 960), "1200x912+-1920+0"),      # saía pela esquerda e pelo alto
+                                   ((2000, 1100), (-900, 60, 960), "2000x1100+-1920+0")):     # maior que a tela: vale o canto
+            self.assertEqual(moved_geometry(size, at, left), expected)
+        self.assertEqual(moved_geometry((960, 730), (200, 100, 1200), None), "960x730+320+100")
+
+    def test_asks_windows(self):
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        root.update()
+        hwnd = int(root.wm_frame(), 16)
+        x, y, w, h = monitor_room(hwnd)
+        self.assertTrue(w > 300 and h > 200, (x, y, w, h))
+        self.assertIs(being_moved(), False)
+        self.assertIs(snapped(hwnd), False)
+
+    def test_windows_that_does_not_answer(self):
+        with mock.patch.object(main_window.ctypes, "windll", create=True) as windll:
+            windll.user32.MonitorFromWindow.return_value = windll.user32.GetMonitorInfoW.return_value = 0
+            self.assertIsNone(monitor_room(1))
+            for name in ("MonitorFromWindow", "GetGUIThreadInfo", "IsWindowArranged"):
+                getattr(windll.user32, name).side_effect = OSError
+            self.assertIsNone(monitor_room(1))
+            self.assertIs(being_moved(), False)
+            windll.user32.IsWindowArranged.side_effect = AttributeError            # não existe no Windows 10 antigo
+            self.assertIs(snapped(1), False)
 
 
 class SheetTest(unittest.TestCase):

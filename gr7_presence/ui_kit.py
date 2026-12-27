@@ -253,6 +253,11 @@ ICONS: dict[str, list[tuple]] = {
     "amp": [("path", "M9.6 5.4V3.9h4.8v1.5"), ("rect", 3, 5.4, 18, 13.8, 1.8), ("path", "M3 9h18"),
             ("circle", 6, 7.2, 0.25), ("circle", 8.4, 7.2, 0.25), ("circle", 10.8, 7.2, 0.25)],
     "amp_grille": [("path", "M6 12.3h12M6 14.7h12M6 17.1h12")],
+    # a caixa angulada com o cabeçote: o preset de uma música. O `amp`, com a alça, parecia uma maleta em tamanho pequeno
+    "stack": [("path", "M15 22V14.6L16.6 8.2L3.6 8.8L2 14.4V20.2L15 22M15 22 22 19.8V8.9L16.6 8.2"),
+              ("path", "M3.6 8.8V4.2L16.6 2.4V8.2M16.6 2.4 22 4.3V8.9"),
+              ("path", "M11.9 14.8C11.9 16.68 10.47 18.2 8.7 18.2C6.93 18.2 5.5 16.68 5.5 14.8"
+                       "C5.5 12.92 6.93 11.4 8.7 11.4C10.47 11.4 11.9 12.92 11.9 14.8Z")],
     "right": [("path", "m9 6 6 6-6 6")],
     # as conquistas (os desenhos aprovados nos exemplos)
     "trophy": [("path", "M7 4H17V9C17 11.8 14.8 14 12 14C9.2 14 7 11.8 7 9Z"),

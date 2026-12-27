@@ -13,6 +13,7 @@ from PIL import Image
 
 from gr7_presence import ui_kit as K
 from gr7_presence.config import Config
+from gr7_presence.detector import Target
 from gr7_presence.gr7_state import PresetInfo
 from gr7_presence.i18n import Translator
 from gr7_presence.main_window import RAIL_W, SIZE, MainWindow
@@ -262,12 +263,18 @@ class StageViewTest(Page):
         self.assertEqual(tune(Setup("Riff", self.FILE, "", 80, -2, REPEAT_PART, 15, 30), Translator("pt")),
                          "80 %  ·  tom −2  ·  repete de 0:15 a 0:30")
 
+    def test_icons_have_the_same_size(self):
+        p, t = K.Painter(300, 60, 1.0), Translator("pt")
+        with mock.patch.object(p, "icon") as icon:
+            self.page.stage_view.draw_opens(p, 0, 0, 300, self.page.stage_view.opens(p, Setup(preset="Riff", file=self.FILE), 300, t))
+        self.assertEqual([(c.args[0], c.args[3]) for c in icon.call_args_list], [("stack", 18), ("note", 18)])
+
     def test_what_the_button_opens(self):
         view, t, m = self.page.stage_view, Translator("pt"), K.Painter(1, 1, 1.0)
         opens = lambda w=370, **setup: [(icon, text or nothing, extra) for icon, text, nothing, extra in view.opens(m, Setup(**setup), w, t)]
-        self.assertEqual(opens(), [("amp", "Sem palco ainda", "")])
-        self.assertEqual(opens(preset="Riff"), [("amp", "Riff", ""), ("note", "Sem faixa", "")])
-        self.assertEqual(opens(file=self.FILE, speed=80), [("amp", "Sem preset", ""), ("note", "Valsa.mp3", "  ·  80 %")])
+        self.assertEqual(opens(), [("stack", "Sem palco ainda", "")])
+        self.assertEqual(opens(preset="Riff"), [("stack", "Riff", ""), ("note", "Sem faixa", "")])
+        self.assertEqual(opens(file=self.FILE, speed=80), [("stack", "Sem preset", ""), ("note", "Valsa.mp3", "  ·  80 %")])
         self.assertEqual(opens(200, file=self.FILE, speed=80, repeat=REPEAT_PART, end=9)[1:],
                          [("note", "Valsa.mp3", ""), ("", "", "80 %  ·  repete de 0:00 a 0:09")])       # não cabe ao lado: desce
         for link, name in (("https://www.youtube.com/watch?v=x", "Vídeo do YouTube"), ("https://youtu.be/x", "Vídeo do YouTube"),
@@ -314,6 +321,10 @@ class RepertoirePageTest(Page):
         self.playing(preset="Clean Cristalino")
         self.assertEqual(kind(), ("preset", "Maré Alta"))
         self.playing(preset="Clean Cristalino", rack="empty")
+        self.assertEqual(kind()[0], "last")
+        self.state = (PresetInfo(name="Clean Cristalino"), Target("standalone", 1, 0.0), [], None)
+        self.assertEqual(kind(), ("preset", "Maré Alta"))
+        self.stage.tape.asleep = frozenset({"b"})                 # a faixa dela está esquecida no Tape Deck: não conta nem pelo preset
         self.assertEqual(kind()[0], "last")
         self.rep.clear()
         self.stats.sessions = []

@@ -300,10 +300,34 @@ class VideoTest(StageCase):
     def test_counts_for_the_song_on_stage(self):
         self.ready()
         self.assertEqual(self.playing(FUNK["name"]), ([], "a"))
-        self.assertEqual(self.playing("Solto"), ([], "a"))              # um preset sem dona não muda a música
+        self.assertEqual(self.playing(None), ([], "a"))                 # não deu para ler o preset
+        self.assertEqual(self.playing("Solto"), ([], None))             # um preset que não é dela: foi tocar outra coisa
         self.assertEqual(self.playing("Riff Pesado", owner="b"), ([], "a"))     # dividido com outra, mas é dela também
         self.assertEqual(self.playing("Do Outro", owner="b"), ([], "b"))
-        self.assertEqual(self.playing(FUNK["name"]), ([], None))        # saiu do palco e não volta sozinha
+        self.assertEqual(self.playing(FUNK["name"]), ([], "a"))         # de volta ao preset dela, continua
+
+    def test_a_video_without_presets_stays_until_another_song(self):
+        with mock.patch.object(S.live, "loaded_tracks", lambda _pid: []):
+            self.run_stage(Song("a", "Estrada", stage=Setup(video=self.URL)))
+        self.now = time.time() + 1
+        self.assertEqual(self.playing("Solto"), ([], "a"))              # sem preset nenhum, não dá para dizer que não é dela
+        self.assertEqual(self.playing("Do Outro", owner="b"), ([], "b"))
+        self.assertEqual(self.playing("Solto"), ([], None))
+
+    def test_play_on_the_track_left_from_before_takes_over(self):
+        self.stage.tape.counting(["Velha"], True, "Riff Pesado", {}, time.time() - 5)      # tocando quando a pessoa clicou
+        self.ready(tracks=["Velha"])
+        self.stage.tape.counting(["Velha"], True, FUNK["name"], {}, self.now)
+        self.assertEqual(self.playing(FUNK["name"], ["Velha"]), ([], "a"))                 # ainda é o play de antes
+        self.stage.tape.counting(["Velha"], False, FUNK["name"], {}, self.now + 5)
+        self.stage.tape.counting(["Velha"], True, FUNK["name"], {}, self.now + 10)
+        self.assertEqual(self.playing(FUNK["name"], ["Velha"], seen=self.now + 10), (["Velha"], None))
+
+    def test_the_preset_of_a_song_with_a_forgotten_track_does_not_count(self):
+        self.now = time.time()
+        self.stage.tape.asleep = frozenset({"b"})
+        self.assertEqual(self.playing("Do Outro", owner="b"), ([], None))
+        self.assertEqual(self.playing("Do Outro", owner="c"), ([], "c"))                   # o de outra música, sim
 
     def test_the_track_left_from_before_does_not_count(self):
         self.ready(tracks=["Velha"])

@@ -3,7 +3,8 @@
 Uma janela só, com uma página para cada assunto, em vez de uma janela para cada coisa. Cada página se
 desenha numa imagem do Pillow (`ui_kit`); aqui fica só o Tkinter: a rolagem, os cliques e o arrastar,
 os campos de texto (tk.Entry por cima do desenho), as listas de opções, a atualização a cada
-10 segundos, o painel que desliza por cima da página (`Rendered.sheet`) e a barra de título escura.
+10 segundos, o painel que desliza por cima da página (`Rendered.sheet`), a escala do monitor em que a
+janela está e a barra de título escura.
 
 Uma página tem `key`, `icon`, `label_key` e `render(largura, escala, t)`. Opcionalmente, `side_width` e
 `render_side(...)` para um painel fixo à direita (a prévia dos Ajustes), `focus_field(chave)`,
@@ -27,6 +28,7 @@ from PIL import ImageTk
 from . import ui_kit as K
 from .app_icon import PNG as LOGO
 from .i18n import Translator
+from .live import screen_scale
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +38,7 @@ RAIL_W = 78
 ITEM_H = 10 + 20 + 6 + 10.5 + 8
 REFRESH_MS = 10_000
 WHEEL_STEP = 60            # pixels lógicos por clique da roda do mouse
+SETTLE_MS = 120            # com a janela sendo arrastada, de quanto em quanto tempo ver se já soltaram
 DOUBLE_CLICK = 0.5         # segundos entre os dois cliques de um duplo clique, o padrão do Windows
 SLIDE_S, SLIDE_STEP_MS = 0.18, 15    # o painel que desliza: o tempo todo e o de cada quadro
 RAIL_LABEL = K.Style(10.5, 600, K.ICON_OFF, line=1.0)
@@ -78,13 +81,71 @@ def screen_room() -> tuple[int, int, int, int] | None:
             area.bottom - area.top - (frame.bottom - frame.top))
 
 
+def monitor_room(hwnd: int) -> tuple[int, int, int, int] | None:
+    """O mesmo que `screen_room`, no monitor em que esta janela está e com a moldura que ela tem de verdade."""
+    class MonitorInfo(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("monitor", wintypes.RECT), ("work", wintypes.RECT), ("flags", wintypes.DWORD)]
+    info, outer, inner = MonitorInfo(ctypes.sizeof(MonitorInfo)), wintypes.RECT(), wintypes.RECT()
+    try:
+        user32 = ctypes.windll.user32
+        user32.MonitorFromWindow.restype = wintypes.HMONITOR
+        monitor = user32.MonitorFromWindow(wintypes.HWND(hwnd), 2)                      # MONITOR_DEFAULTTONEAREST
+        if not user32.GetMonitorInfoW(wintypes.HMONITOR(monitor), ctypes.byref(info)):
+            return None
+        user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(outer))
+        user32.GetClientRect(wintypes.HWND(hwnd), ctypes.byref(inner))
+    except (AttributeError, OSError):
+        return None
+    work = info.work
+    return (work.left, work.top, work.right - work.left - (outer.right - outer.left - inner.right),
+            work.bottom - work.top - (outer.bottom - outer.top - inner.bottom))
+
+
+def being_moved() -> bool:
+    """Se a pessoa está arrastando a janela, ou mudando o tamanho dela, neste instante."""
+    class ThreadInfo(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("flags", wintypes.DWORD), ("windows", wintypes.HWND * 6), ("caret", wintypes.RECT)]
+    info = ThreadInfo(ctypes.sizeof(ThreadInfo))
+    try:
+        ok = ctypes.windll.user32.GetGUIThreadInfo(ctypes.windll.kernel32.GetCurrentThreadId(), ctypes.byref(info))
+    except (AttributeError, OSError):
+        return False
+    return bool(ok and info.flags & 0x2)                                                # GUI_INMOVESIZE
+
+
+def snapped(hwnd: int) -> bool:
+    """Se a janela está encaixada numa parte da tela (metade, um quarto): o tamanho é o que o Windows deu."""
+    try:
+        return bool(ctypes.windll.user32.IsWindowArranged(wintypes.HWND(hwnd)))
+    except (AttributeError, OSError):                                                   # Windows 10 antigo
+        return False
+
+
+def fit(size: tuple[int, int], min_size: tuple[int, int], room: tuple[int, int, int, int] | None) -> tuple[int, int]:
+    """O tamanho que cabe na tela, nunca menor que o mínimo."""
+    if not room:
+        return size
+    return max(min(size[0], room[2]), min_size[0]), max(min(size[1], room[3]), min_size[1])
+
+
+def moved_geometry(size: tuple[int, int], at: tuple[int, int, int], room: tuple[int, int, int, int] | None) -> str:
+    """Onde fica a janela que mudou de tamanho ao trocar de monitor; `at` é onde ela está (x, y e a largura de antes). O meio e o
+    alto ficam no lugar, e ela entra inteira no monitor novo: com um pedaço no vizinho, crescer poderia levá-la de volta para a
+    escala de lá, e ela ficaria mudando de tamanho sem parar."""
+    x, y = at[0] + (at[2] - size[0]) // 2, at[1]
+    if room:
+        x = max(min(x, room[0] + room[2] - size[0]), room[0])
+        y = max(min(y, room[1] + room[3] - size[1]), room[1])
+    return f"{size[0]}x{size[1]}+{x}+{y}"
+
+
 def open_geometry(size: tuple[int, int], min_size: tuple[int, int], room: tuple[int, int, int, int] | None) -> str:
     """O tamanho com que a janela abre. O Windows escolhe o lugar; só numa tela pequena (um notebook, ou a escala em 150 %) ela
     encolhe até caber e vai para o alto: senão, o fim dela ficaria embaixo da barra de tarefas."""
     w, h = size
     if not room or (w <= room[2] and h <= room[3]):
         return f"{w}x{h}"
-    w, h = max(min(w, room[2]), min_size[0]), max(min(h, room[3]), min_size[1])
+    w, h = fit(size, min_size, room)
     return f"{w}x{h}+{room[0] + max(0, (room[2] - w) // 2)}+{room[1]}"
 
 
@@ -266,10 +327,15 @@ class MainWindow:
         self.win = tk.Toplevel(master)
         self.win.title("GR7 Presence")
         self.win.configure(bg=K.BG)
-        # O programa é DPI aware: o desenho é feito em pixels de tela, na escala do Windows.
-        self.scale = s = max(1.0, self.win.winfo_fpixels("1i") / 96)
+        # O programa é DPI aware: o desenho é feito em pixels de tela, na escala do Windows. Esta é a do monitor principal; se a
+        # janela nascer noutro, ou for levada para outro, o `_check_scale` acerta.
+        self.scale = self._sized_for = s = max(1.0, self.win.winfo_fpixels("1i") / 96)     # `_sized_for`: a escala do tamanho da janela
+        self._min_size = min_size
+        self._wanted = size                         # o tamanho lógico que a pessoa quer, e os pixels dados à janela
         size, min_size = ((round(w * s), round(h * s)) for w, h in (size, min_size))
-        self.win.geometry(open_geometry(size, min_size, screen_room()))
+        geometry = open_geometry(size, min_size, screen_room())
+        self._given = tuple(map(int, geometry.split("+")[0].split("x")))
+        self.win.geometry(geometry)
         self.win.minsize(*min_size)
         self.win.protocol("WM_DELETE_WINDOW", self.close)   # o ícone vem do iconbitmap(default=) da bandeja
         families = set(tkfont.families(self.win))
@@ -390,6 +456,46 @@ class MainWindow:
         job = self.win.after(ms, run)
         if key:
             self._jobs[key] = job
+
+    # ---- a escala do monitor --------------------------------------------------------------------
+    def _check_scale(self) -> None:
+        """Cada monitor pode ter uma escala, e quem redesenha a janela na escala nova é o programa. Espera a pessoa soltar a janela:
+        no meio do arrasto, ela ficaria pulando de tamanho na divisa entre os dois."""
+        state = self.win.state()
+        if state not in ("normal", "zoomed"):
+            return
+        if being_moved():
+            self.later(SETTLE_MS, self._check_scale, key="scale")
+            return
+        hwnd = int(self.win.wm_frame(), 16)
+        scale = max(1.0, screen_scale(hwnd))
+        filling = state == "zoomed" or snapped(hwnd)        # o tamanho é o da tela; o dela se acerta quando voltar ao normal
+        if scale == self._sized_for and not filling:
+            now = self.win.winfo_width(), self.win.winfo_height()
+            if now != self._given:            # a pessoa mudou o tamanho: vale o dela
+                self._given, self._wanted = now, (now[0] / scale, now[1] / scale)
+        if scale == self.scale and (scale == self._sized_for or filling):
+            return
+        self.close_menu()
+        top = self.view.canvasy(0) / self.scale
+        self.scale, self._thumb_h = scale, 0
+        self.entry_font.configure(size=-round(13.5 * scale))
+        self.rail.configure(width=round(RAIL_W * scale))
+        self._layout_side()
+        if not filling:
+            self._resize_for(scale, monitor_room(hwnd))
+        self.win.update_idletasks()           # já: outro pedido à janela antes disso faria o Tk perder o tamanho novo
+        self._render_now()
+        self.view.yview_scroll(round(top * scale - self.view.canvasy(0)), "units")
+        self._update_thumb()
+
+    def _resize_for(self, scale: float, room: tuple[int, int, int, int] | None) -> None:
+        """Parte sempre do tamanho guardado antes da troca, e nunca do que a janela tem agora: num arrasto com o mouse, o Windows já
+        a aumentou no caminho, e ela cresceria duas vezes."""
+        size, smallest = ((round(w * scale), round(h * scale)) for w, h in (self._wanted, self._min_size))
+        self._given, self._sized_for = fit(size, smallest, room), scale
+        self.win.minsize(*smallest)
+        self.win.geometry(moved_geometry(self._given, (self.win.winfo_x(), self.win.winfo_y(), self.win.winfo_width()), room))
 
     # ---- desenho ------------------------------------------------------------------------------
     def request_render(self, delay: int = 15) -> None:
@@ -678,8 +784,13 @@ class MainWindow:
 
     def _window_moved(self, event) -> None:
         """Arrastar a janela pela barra de título, mudar o tamanho ou minimizar também é clicar fora. A
-        lista é uma janela à parte e ficaria solta na tela, longe do campo."""
-        if self._menu is None or event.widget is not self.win:
+        lista é uma janela à parte e ficaria solta na tela, longe do campo. E a janela pode ter ido para um monitor com
+        outra escala."""
+        if event.widget is not self.win:
+            return
+        if event.type == tk.EventType.Configure:
+            self.later(1, self._check_scale, key="scale")
+        if self._menu is None:
             return
         if event.type == tk.EventType.Unmap or self.win.winfo_geometry() != self._menu_at:
             self.close_menu()
@@ -689,6 +800,7 @@ class MainWindow:
         if not self.alive:
             return
         self._jobs["refresh"] = self.win.after(self._refresh_ms(), self._refresh)
+        self._check_scale()                                   # a pessoa pode ter mudado a escala no Windows, sem mexer na janela
         if self.win.state() != "iconic" and not self._drag:   # minimizada, ninguém está vendo
             self.render_page()
             self.render_side()

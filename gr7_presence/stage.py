@@ -34,6 +34,7 @@ from .gr7_window import GuitarRigWindow, StageError
 from .i18n import Translator
 from .preset_library import PresetLibrary
 from .repertoire import REPEAT_ALL, REPEAT_PART, Setup, Song
+from .tape import Tape
 
 log = logging.getLogger(__name__)
 
@@ -173,6 +174,7 @@ def signed(n: int) -> str:
 class Stage:
     def __init__(self, library: PresetLibrary, copies: Path, state_path: Path = DEFAULT_BUFFER_PATH):
         self.library = library
+        self.tape = Tape()                 # quais faixas abertas valem agora
         self.copies = Path(copies)
         self.state_path = Path(state_path)
         self.status: Status | None = None
@@ -340,6 +342,7 @@ class Stage:
     def forget(self) -> None:
         """A pessoa apagou o repertório: as cópias do estado também têm o caminho da faixa que estava aberta."""
         self._on_stage = self.status = None
+        self.tape.asleep = frozenset()
         for old in self.copies.glob("LastEditBuffer-*.tle"):
             try:
                 old.unlink()
@@ -349,24 +352,34 @@ class Stage:
     # ---- de quem é o tempo ---------------------------------------------------------------------
     def _remember(self, song: Song, run: tuple[int, float], tracks) -> None:
         """Sem faixa no Tape Deck, o programa não tem como saber que música é: vale a que ele deixou pronta."""
+        if song.stage.file:
+            self.tape.on_stage(time.time())
         presets = tuple(dict.fromkeys(p for p in (*song.presets, song.stage.preset) if p))
         self._on_stage = None if song.stage.file else OnStage(song.id, presets, run, frozenset(tracks), time.time())
 
     def playing(self, target: Target, preset: str | None, tracks: list[str], owner: str | None,
                 seen: float | None = None) -> tuple[list[str], str | None]:
-        """As faixas e a música que contam agora; `owner` é a dona do preset. A que o programa deixou pronta sem faixa
-        vale até a pessoa abrir uma faixa nova, carregar o preset de outra música ou fechar o Guitar Rig; a faixa que
-        sobrou no Tape Deck da música anterior não conta. Com `seen` (o loop: a hora em que leu a tela), a música que
+        """As faixas e a música que contam agora; `tracks` são as que valem (`tape.py`), e `owner`, a dona do preset. Uma
+        faixa esquecida no Tape Deck não deixa a música dela contar pelo preset.
+
+        A música que o programa deixou pronta sem faixa vale com um preset dela: noutro, ela espera, e volta com o preset.
+        Sai do palco quando a pessoa abre uma faixa, dá play na que sobrou da música anterior ou fecha o Guitar Rig. Se a
+        música não tem preset nenhum, só o de outra música a tira. Com `seen` (o loop: a hora em que leu a tela), a que
         deixou de valer sai do palco; sem ele (a janela), só consulta."""
+        if owner in self.tape.asleep:
+            owner = None
         now = self._on_stage
         if not now or (seen is not None and seen < now.since):
             return tracks, owner
         closed = target.pid != now.run[0] or abs(target.started_at - now.run[1]) > 2
-        another = owner is not None and owner != now.song and preset not in now.presets
-        if closed or another or any(track not in now.left_over for track in tracks):
+        a_track = any(track not in now.left_over for track in tracks) or bool(tracks) and self.tape.started > now.since
+        another = not now.presets and owner not in (None, now.song)
+        if closed or a_track or another:
             if seen is not None:
                 self._on_stage = None
             return tracks, owner
+        if now.presets and preset and preset not in now.presets:
+            return [], owner
         return [], now.song
 
 

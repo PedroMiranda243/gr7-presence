@@ -22,6 +22,7 @@ import psutil
 from PIL import Image
 
 from . import live
+from .live import LIST_W, RACK_X, amber
 from .preset_library import PresetLibrary, skeleton
 
 log = logging.getLogger(__name__)
@@ -35,8 +36,6 @@ GW_CHILD, SW_RESTORE, IDOK, FILE_NAME_BOX, DIALOG = 5, 9, 1, 0x47C, "#32770"
 Point = tuple[float, float]
 Box = tuple[float, float, float, float]
 
-# Com a lista de presets à mostra, ela ocupa a esquerda, e o rack vai para a direita dela.
-RACK_X, LIST_W = 12, 336
 LIST_TAB, SEARCH, SEARCH_CLEAR, ONLY_MINE = (56, 74), (120, 122), (273, 122), (306, 122)
 LIST_BUTTON, LIST_BUTTON_HIDDEN = (203, 20), (83, 20)
 TABS_BOX, RESULTS_TOP, RESULTS_RIGHT = (0, 58, LIST_W, 92), 330, 262
@@ -56,12 +55,6 @@ class StageError(Exception):
     def __init__(self, key: str):
         super().__init__(key)
         self.key = key
-
-
-def amber(image: Image.Image) -> int:
-    """Quantos pontos têm o âmbar que o Guitar Rig usa para o que está ligado."""
-    colors = image.convert("RGB").getcolors(image.width * image.height) or []
-    return sum(n for n, (r, g, b) in colors if r > 170 and 100 < g < 200 and b < 70)
 
 
 def number(text: str) -> int | None:
@@ -196,16 +189,8 @@ class GuitarRigWindow:
 
     def measure(self) -> None:
         """O zoom (o número ao lado do logo, vezes a escala do Windows) e se a lista de presets está à mostra."""
-        try:
-            dpi = user32.GetDpiForWindow(wintypes.HWND(self.hwnd)) / 96 or 1.0
-        except AttributeError:             # Windows 10 antigo
-            dpi = 1.0
-        self.zoom = dpi
-        for text, _x, _y in self.lines((0, 0, 520, 60), 3):
-            found = re.search(r"(\d{2,3})\s*%", text)
-            if found and 50 <= int(found.group(1)) <= 400:
-                self.zoom = dpi * int(found.group(1)) / 100
-                break
+        self.zoom = scale = live.screen_scale(self.hwnd)
+        self.zoom = scale * (live.zoom_in(text for text, _x, _y in self.lines((0, 0, 520, 60), 3)) or 1.0)
         self.list_open = any("component" in text.lower() for text, _x, _y in self.lines(TABS_BOX))
 
     @property

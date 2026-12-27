@@ -69,7 +69,8 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `app.py` | O loop: decide o estado atual e quando atualizar o Discord | Ler arquivo do Guitar Rig diretamente |
 | `detector.py` | Acha o Guitar Rig aberto (programa ou VST3 numa DAW) | Saber qual preset está carregado |
 | `gr7_state.py` | Lê `.tle` e `.ngrr` e devolve um `PresetInfo` | Acessar a janela, falar com o Discord |
-| `live.py` | Captura a janela, OCR, rack vazio, faixas do Tape Deck | Decidir o que mostrar |
+| `live.py` | Captura a janela, OCR, rack vazio, faixas do Tape Deck e se elas tocam | Decidir o que mostrar |
+| `tape.py` | Quais faixas abertas valem agora: a que toca ou a que parou há menos de 5 minutos | Olhar a janela |
 | `preset_library.py` | Índice dos presets de fábrica e do usuário, casamento de nomes do OCR | OCR |
 | `presence.py` | Monta os cartões e o payload, com os limites do Discord | Rede, estado |
 | `discord_ipc.py` | Pipe local do Discord (handshake, `SET_ACTIVITY`) | Montar texto |
@@ -86,7 +87,7 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `reminders.py` | Os avisos dos Extras: quando avisar (resumo da semana, lembrete da meta e de descanso), os textos e o que já foi avisado, em `dados\avisos.json` | Mandar o aviso (`app.on_note`) |
 | `achievements.py` | O catálogo das conquistas, a conta a partir das sessões, os pontos e o registro em `dados\conquistas.json` | Desenhar, avisar ou falar com o Discord |
 | `achievement_view.py` | O que se mostra de uma conquista: nome com nível, números, cor da medalha, as frases do aviso, do cartão do Discord e do destaque do Painel | Desenhar, mandar o aviso ou falar com o Discord |
-| `main_window.py` | A janela principal: barra lateral, rolagem, cliques, o painel que desliza por cima da página, barra de título escura | Desenhar o conteúdo das páginas |
+| `main_window.py` | A janela principal: barra lateral, rolagem, cliques, o painel que desliza por cima da página, a escala do monitor em que ela está, barra de título escura | Desenhar o conteúdo das páginas |
 | `dashboard_page.py` | A página Painel: o preset no palco, o cartão no perfil agora, meta e conexões | Decidir o cartão (lê `app.showing`) |
 | `stats_page.py` | A página Estatísticas, desenhada numa imagem, com a linha de 5 conquistas, as músicas mais tocadas e a anotação de cada sessão | Calcular os números (`stats.py`) |
 | `repertoire_page.py` | A página Repertório: ligar, a música aberta agora no palco, as faixas novas, um cartão por música (com a anotação dela), em páginas, e o quadro de editar | Somar o tempo (`repertoire.py`) |
@@ -242,6 +243,16 @@ as medidas do `ui_kit` são lógicas (as dos exemplos, numa janela de 960 × 640
 pela escala do Windows. Não desenhe com tamanhos fixos em pixels de tela, e confira em mais de uma
 escala (`tests/test_stats_page.py` desenha em 1×, 1,25×, 1,5× e 2×).
 
+**A janela fica pequena no segundo monitor.** Cada monitor pode ter uma escala. O programa é DPI aware por monitor, então o Windows não
+amplia o desenho, e o `winfo_fpixels` do Tk continua o do monitor principal (medido). Quem acerta é o
+`_check_scale` do `main_window.py`, com a pessoa já tendo soltado a janela. Não guarde a escala fora do `MainWindow.scale`: ela muda com
+a janela aberta. E, ao pedir um tamanho ou lugar novo, chame `update_idletasks()` em seguida: se o `-topmost` mudar antes de o Tk
+aplicar o pedido, ele se perde (medido também).
+
+**A janela cresce duas vezes ao trocar de monitor.** Movida por código, ela chega com o tamanho de antes; arrastada com o mouse, o
+Windows a aumenta no caminho (medido), e o programa aumentava de novo: 960 virava 1500, e não 1200. O dono do projeto achou no primeiro arrasto; o teste, que movia
+por código, não. O tamanho novo sai do que foi guardado antes da troca (`_wanted`), nunca do que a janela tem na hora.
+
 **A prévia dos Ajustes mostra uma coisa e o Discord outra.** A prévia monta os cartões com as mesmas
 funções que mandam a atividade (`build_cards` e `build_activity`); não escreva uma segunda versão das
 regras só para a tela. Um botão com link inválido, por exemplo, some da prévia porque o
@@ -292,6 +303,10 @@ conteúdo: um campo com o tipo errado dá erro em toda volta do loop, então `cl
 dela. O nome só sai do `live.py` para as `sessions` com o repertório ligado (`PresenceApp._playing_songs`), e nem ele nem
 o conteúdo do `repertorio.json` entram numa mensagem de erro. O `stage.py` registra só o tipo do erro: a mensagem do Python
 costuma trazer o caminho da faixa. O `test_names_never_reach_the_log` confere.
+
+**Faixa aberta não é faixa tocando.** O Guitar Rig segura o arquivo da faixa até a pessoa trocar por outra, e reabre a última sozinho.
+Quem diz que ela toca é o botão "Pre" da barra (âmbar), e quem decide o que vale é o `tape.py`: não use `loaded_tracks` direto para o
+perfil nem para o tempo. O lugar do botão muda com o zoom do Guitar Rig, a escala do Windows e a lista de presets à mostra.
 
 **A música perdeu o tempo que veio do preset.** O tempo por faixa é gravado pelo nome da faixa e só vira tempo de música ao
 ler: juntar ou soltar uma faixa leva o tempo junto. O tempo por preset é o contrário, gravado já com o id da música: um

@@ -11,8 +11,8 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 
 ### Novidades
 - **Repertório: as suas músicas e quanto tempo você passou em cada uma.** É uma página nova, que vem desligada; ligue nela
-  mesma ou em **Ajustes › Extras**. O programa pega o nome da faixa aberta no Tape Deck e soma o tempo dela. Com 5
-  minutos aberta, a faixa aparece para você adicionar ou ignorar.
+  mesma ou em **Ajustes › Extras**. O programa pega o nome da faixa que toca no Tape Deck e soma o tempo dela. Com 5
+  minutos tocando, a faixa aparece para você adicionar ou ignorar.
   - Cada música é um cartão, com o tempo de prática, a situação (aprendendo ou pronta), o preset e a backing track dela. Os
     botões **Editar** e **Apagar** ficam no próprio cartão. Dá para guardar também uma anotação: o cartão ganha um
     ícone, e um clique nele abre o texto ali mesmo. Com uma música em edição, clicar na aba **Repertório** ou sair
@@ -20,13 +20,14 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
   - Os cartões vêm em páginas de 4 (8 em tela cheia), com **Anterior**, os números e **Próxima**.
   - Duas versões da mesma faixa (a normal e a mais lenta, por exemplo) podem ser uma música só.
   - Toca sem faixa? Crie a música em **Nova música** e ligue um preset: sem faixa aberta, o tempo com ele conta para ela.
-  - O tempo é com a faixa **aberta**: o programa não sabe se ela está tocando. E só conta a partir do dia em que você ligar.
+  - Só conta a partir do dia em que você ligar.
   - **Deixar palco pronto.** Em **Montar o palco** ou em **Editar**, escolha o preset e a backing track da música: um arquivo
     do seu PC ou o link de um vídeo. Depois, um clique em **Deixar palco pronto** abre o Guitar Rig já com os dois. Com ele aberto, o programa
     troca o preset e a faixa ali mesmo, sem fechar nada.
     - Com um arquivo, dá para guardar também a velocidade, o tom e o trecho que repete. Eles entram sozinhos quando o Guitar
       Rig está fechado. Com ele aberto, o programa avisa o que falta ajustar.
-    - Com um vídeo, ele abre no navegador, e o tempo conta para essa música até você abrir outra ou fechar o Guitar Rig.
+    - Com um vídeo, ele abre no navegador, e o tempo conta para essa música enquanto você está num preset dela. Noutro preset, ele
+      para; de volta ao dela, continua.
     - O programa pergunta antes de trocar um som que você não salvou, e só mexe no Guitar Rig quando você clica. Antes
       de abrir, ele guarda uma cópia de como o Guitar Rig estava, em `dados\guitar-rig`.
     - Funciona no programa Guitar Rig 7, não no plugin dentro de uma DAW.
@@ -38,9 +39,18 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
   praticou ou onde parou. Funciona mesmo com o repertório desligado.
 - **As cópias de segurança levam as músicas também.** Uma cópia feita antes desta versão não tem músicas; restaurar uma
   delas deixa as suas como estão.
+- **A faixa do Tape Deck só vale quando está tocando.** Antes, bastava estar aberta: uma faixa esquecida ficava no seu perfil e
+  somava tempo enquanto você tocava outra coisa. Agora o programa vê se ela está tocando.
+  - Numa pausa, ela continua no perfil e contando por 5 minutos, para você repetir um trecho. Depois sai, e volta sozinha no play.
+  - Pausada, ela sai na hora se você trocar para um preset que não é da música, com o repertório ligado e um preset nessa música.
+  - A faixa que o Guitar Rig reabre sozinho, da última vez que você tocou, só aparece quando você der play.
+  - Com o Guitar Rig minimizado, vale o que o programa viu por último.
 - **A janela abre um pouco mais alta,** para uma página de músicas caber inteira sem rolar. Numa tela pequena, ela se ajusta ao espaço que há.
 
 ### Correções
+- **A janela se ajusta ao monitor em que está.** Com dois monitores em escalas diferentes (100 % e 125 %, por exemplo), ela ficava
+  com os textos e os botões menores do que deviam num deles. Agora ela muda de tamanho sozinha quando você a leva para o
+  outro, e também se você mudar a escala do Windows com ela aberta.
 - A rodinha do mouse não empurra mais a página para baixo quando ela já cabe inteira na janela, o que deixava um vazio em cima.
 - O preset não aparece mais entre colchetes, como "[Nome]", logo depois de abrir o Guitar Rig. Acontecia quando ele tinha sido
   fechado com o som marcado com * (não salvo).

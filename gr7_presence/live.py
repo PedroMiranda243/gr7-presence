@@ -5,7 +5,8 @@ interface (Qt Quick) não expõe o nome do preset para a acessibilidade. Então:
 
 * preset: captura a janela com PrintWindow (funciona mesmo atrás de outras janelas) e lê o topo do
   rack com o OCR nativo do Windows; o texto é conferido com a biblioteca de presets.
-* backing track: arquivos de áudio que o processo do GR7 está segurando abertos (Tape Deck).
+* backing track: arquivos de áudio que o processo do GR7 está segurando abertos (Tape Deck). Se ela está tocando, quem
+  diz é a cor do botão do Tape Deck na barra, na mesma captura.
 """
 from __future__ import annotations
 
@@ -48,6 +49,11 @@ _EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPA
 AUDIO_EXTENSIONS = {".wav", ".mp3", ".aif", ".aiff", ".flac", ".ogg", ".m4a", ".wma"}
 GR7_TEMP = (Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
             / "Native Instruments" / "Guitar Rig 7" / "Temp").as_posix().lower()
+# O desenho do Guitar Rig a 100 %. Com a lista de presets à mostra, ela ocupa a esquerda, e o rack vai para a direita dela.
+RACK_X, LIST_W = 12, 336
+# Os botões "Pre" e "Post" do Tape Deck na barra, a partir do canto do rack (x) e do topo da janela (y).
+DECK_BUTTONS = ((392, 59, 423, 89), (532, 59, 563, 89))
+
 _STOPWORDS = {"presets", "components", "signal flow", "search", "curated", "guitar rig", "init"}
 
 # Trechos removidos do nome do arquivo do Tape Deck para virar "Artista Música".
@@ -175,6 +181,48 @@ def prepare_for_ocr(band: Image.Image, scale: int = OCR_SCALE) -> Image.Image:
     return gray.resize((gray.width * scale, gray.height * scale), Image.LANCZOS)
 
 
+def amber(image: Image.Image) -> int:
+    """Quantos pontos têm o âmbar que o Guitar Rig usa para o que está ligado."""
+    colors = image.convert("RGB").getcolors(image.width * image.height) or []
+    return sum(n for n, (r, g, b) in colors if r > 170 and 100 < g < 200 and b < 70)
+
+
+def screen_scale(hwnd: int) -> float:
+    """A escala do Windows no monitor da janela (1,25 em 125 %)."""
+    try:
+        return user32.GetDpiForWindow(wintypes.HWND(hwnd)) / 96 or 1.0
+    except AttributeError:                 # Windows 10 antigo
+        return 1.0
+
+
+def zoom_in(texts) -> float | None:
+    """O zoom do Guitar Rig, o número ao lado do logo ("100%"), ou None se o OCR não o leu."""
+    for text in texts:
+        found = re.search(r"(\d{2,3})\s*%", text)
+        if found and 50 <= int(found.group(1)) <= 400:
+            return int(found.group(1)) / 100
+    return None
+
+
+def deck_playing(image: Image.Image, rack_x: float, zoom: float) -> bool | None:
+    """Se a faixa do Tape Deck está tocando, ou None se o que está no lugar dos botões não são eles.
+
+    O botão fica todo âmbar com a faixa tocando e, com ela parada, cinza-claro (Tape Deck à mostra) ou da cor da barra
+    (escondido). Medido em 61 capturas: tocando, 80 % dos pontos do botão "Pre" são âmbar; parada, nenhum, com o zoom do
+    Guitar Rig em 100 % e 125 %, com e sem a lista de presets. A barra fica no topo da janela e não rola com o rack.
+    """
+    playing, known = False, True
+    for left, top, right, bottom in DECK_BUTTONS:
+        box = [round(v * zoom) for v in (rack_x + left, top, rack_x + right, bottom)]
+        if box[2] > image.width or box[3] > image.height:
+            return None
+        button = image.crop(box).convert("RGB")
+        playing = playing or amber(button) > 0.1 * button.width * button.height
+        r, g, b = button.getpixel((round(4 * zoom), round(3 * zoom)))      # a beirada, longe do desenho e das letras
+        known = known and max(r, g, b) - min(r, g, b) <= 8 and (40 <= r <= 64 or 160 <= r <= 186)
+    return True if playing else False if known else None
+
+
 def rack_is_empty(image: Image.Image, name_x: int, name_y: int) -> bool | None:
     """True se a área do rack, abaixo do nome do preset, está vazia.
 
@@ -194,6 +242,7 @@ def rack_is_empty(image: Image.Image, name_x: int, name_y: int) -> bool | None:
 class LiveReading:
     name: str | None          # nome no topo do rack
     rack_empty: bool | None   # None quando não deu para medir
+    playing: bool | None = None   # a faixa do Tape Deck está tocando; None quando não deu para ver
 
 
 class LivePresetReader:
@@ -204,6 +253,7 @@ class LivePresetReader:
         self.ocr = ocr or Ocr()
         self._last_pick: str | None = None
         self._anchor: tuple[int, int] | None = None   # onde o nome do preset apareceu da última vez
+        self._zoom: float | None = None                # o zoom do Guitar Rig, da última vez que deu para ler
         self.minimized = False                         # a janela estava minimizada na última leitura
 
     def read(self, pid: int) -> LiveReading | None:
@@ -225,7 +275,17 @@ class LivePresetReader:
         empty = None
         if name and self._anchor:
             empty = rack_is_empty(image, self._anchor[0] // OCR_SCALE, self._anchor[1] // OCR_SCALE)
-        return LiveReading(name, empty)
+        return LiveReading(name, empty, self._playing(image, lines, screen_scale(hwnd)))
+
+    def _playing(self, image: Image.Image, lines: list[tuple[str, int, int]], scale: float) -> bool | None:
+        """Se o Tape Deck está tocando. O lugar do botão depende do zoom e de a lista de presets estar à mostra, e as duas
+        coisas estão escritas no alto da janela."""
+        zoom_was = self._zoom or 1.0
+        unit = OCR_SCALE * scale
+        self._zoom = zoom_in(text for text, x, y in lines if x < 520 * unit and y < 60 * unit * zoom_was) or zoom_was
+        unit *= self._zoom
+        list_open = any("component" in text.lower() for text, x, y in lines if x < LIST_W * unit and y < 92 * unit)
+        return deck_playing(image, RACK_X + (LIST_W if list_open else 0), scale * self._zoom)
 
     def pick(self, lines: list[tuple[str, int, int]]) -> str | None:
         """O nome do preset é a linha mais alta que bate com um preset conhecido.

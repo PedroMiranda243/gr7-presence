@@ -57,6 +57,7 @@ class PresenceApp:
         self.live = LivePresetReader(self.library)
         self.stage = Stage(self.library, stats.path.with_name("guitar-rig"))     # as cópias do estado do Guitar Rig
         self.stage.on_end = self._stage_ended
+        self._deck_playing: bool | None = None         # o Tape Deck está tocando, na última leitura da tela
         self.assets = AssetResolver(config["client_id"])
         self.t = Translator(config["language"])
         self.detector = Detector(config["detect_plugin_hosts"])
@@ -159,6 +160,7 @@ class PresenceApp:
             self._last_signature = None
             self._live_name, self._cleared = self._recall_live(target) if target else (None, False)
             self._rack_empty = self._cleared
+            self.stage.tape.reset()
         self._check_reminders(playing=target is not None)
 
         if not target:
@@ -171,7 +173,7 @@ class PresenceApp:
 
         seen = time.time()
         preset, tracks, rack_state = self._current_state(target)
-        names, song = self._playing_songs(target, preset, tracks, rack_state, seen)
+        tracks, names, song = self._playing_songs(target, preset, tracks, rack_state, seen)
         if rack_state or not preset:   # rack vazio/montado na hora: não conta tempo para o preset antigo
             self.stats.tick(None, None, backing=bool(tracks), tracks=names, song=song)
         else:
@@ -203,14 +205,18 @@ class PresenceApp:
             self.updates.check_in_background(self._update_found)
 
     def _playing_songs(self, target: Target, preset: PresetInfo | None, tracks: list[str], rack_state: str | None,
-                       seen: float) -> tuple[tuple[str, ...], str | None]:
-        """Com o repertório ligado, as faixas abertas, pelo nome, e a música que conta quando não há faixa nenhuma: a que o
-        palco pronto deixou, ou a do preset. Desligado, nada: nem o nome da faixa sai daqui."""
-        if not self.config["repertoire"]:
-            return (), None
+                       seen: float) -> tuple[list[str], tuple[str, ...], str | None]:
+        """As faixas que valem agora: tocando, ou paradas há pouco (`tape.py`). Uma esquecida no Tape Deck não vai para o
+        perfil nem soma tempo. Com o repertório ligado, também os nomes para as sessões e a música que conta quando não há
+        faixa nenhuma: a que o palco pronto deixou, ou a do preset. Desligado, nenhum nome é gravado."""
         name = preset.name if preset and not rack_state else None
+        on = bool(self.config["repertoire"])
+        owners = {track: song for song in self.repertoire.songs() for track in song.tracks} if on else {}
+        tracks = self.stage.tape.counting(tracks, self._deck_playing, name, owners, seen)
+        if not on:
+            return tracks, (), None
         tracks, song = self.stage.playing(target, name, tracks, self.repertoire.song_for_preset(name), seen)
-        return tuple(tracks), None if tracks else song
+        return tracks, tuple(tracks), None if tracks else song
 
     def _stage_ended(self, status: Status) -> None:
         """O palco terminou com o Guitar Rig na frente: se falhou ou falta ajustar algo, só um aviso chega à pessoa."""
@@ -369,6 +375,7 @@ class PresenceApp:
             return None, [], None
         saved = self.reader.read()                # como o GR7 estava ao fechar (ele reabre assim)
         reading = self.live.read(target.pid)      # o que aparece na janela agora
+        self._deck_playing = reading.playing if reading else None
         live = reading.name if reading else None
         before = (self._live_name, self._cleared)
         if live and live != self._live_name:

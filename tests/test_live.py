@@ -7,7 +7,8 @@ from unittest import mock
 from gr7_presence.assets import AssetResolver
 from PIL import Image, ImageDraw
 
-from gr7_presence.live import LivePresetReader, clean_track_name, is_user_track, rack_is_empty
+from gr7_presence import live
+from gr7_presence.live import LivePresetReader, clean_track_name, deck_playing, is_user_track, rack_is_empty, zoom_in
 from gr7_presence.preset_library import PresetLibrary
 
 from tests import sinteticos
@@ -20,6 +21,59 @@ def write_preset(path: Path) -> None:
 
 class FakeOcr:
     available = True
+
+
+BAR, LIT, AMBER = (51, 51, 51), (173, 173, 173), (233, 166, 2)
+
+
+def window(pre=LIT, post=BAR, zoom=1.0, list_open=True, others=BAR) -> Image.Image:
+    """A barra do Guitar Rig como ela é: sete botões de 31 px, a cada 35, com o desenho escuro no meio."""
+    img = Image.new("RGB", (round(1440 * zoom), round(780 * zoom)), BAR)
+    d = ImageDraw.Draw(img)
+    rack = 348 if list_open else 12
+    for i, color in enumerate((others, pre, LIT, others, others, post, others)):
+        x = rack + 357 + 35 * i
+        d.rectangle([v * zoom for v in (x, 59, x + 31, 89)], fill=color)
+        d.ellipse([v * zoom for v in (x + 9, 72, x + 22, 82)], fill=(60, 60, 60))
+    return img
+
+
+class DeckTest(unittest.TestCase):
+    """O botão do Tape Deck na barra: âmbar com a faixa tocando."""
+
+    def test_playing_stopped_and_hidden(self):
+        for zoom in (0.75, 1.0, 1.25, 1.5, 2.0):
+            for list_open, rack in ((True, 348), (False, 12)):
+                with self.subTest(zoom=zoom, list_open=list_open):
+                    see = lambda **more: deck_playing(window(zoom=zoom, list_open=list_open, **more), rack, zoom)
+                    self.assertIs(see(pre=AMBER), True)
+                    self.assertIs(see(pre=LIT), False)
+                    self.assertIs(see(pre=BAR), False)                       # o Tape Deck escondido
+                    self.assertIs(see(pre=BAR, post=AMBER), True)            # o Tape Deck Post
+                    self.assertIs(see(pre=LIT, others=AMBER), False)         # o metrônomo, por exemplo, não é faixa
+
+    def test_does_not_guess_when_the_buttons_are_not_there(self):
+        blue = Image.new("RGB", (1440, 780), (30, 60, 160))
+        self.assertIsNone(deck_playing(blue, 348, 1.0))
+        self.assertIsNone(deck_playing(Image.new("RGB", (700, 780), BAR), 348, 1.0))     # janela que acaba antes deles
+
+    def test_zoom_next_to_the_logo(self):
+        self.assertEqual(zoom_in(["CUITAR RIG", "125%"]), 1.25)
+        self.assertEqual(zoom_in(["III 100 %"]), 1.0)
+        self.assertIsNone(zoom_in(["CUITAR RIG", "13%"]))                    # o uso do processador, que também é um %
+
+    def test_the_reader_finds_the_button_by_the_words_on_the_top(self):
+        tabs = [("Presets", 49, 69), ("Components", 130, 69)]
+        for zoom, scale, list_open in ((1.0, 1.0, True), (1.25, 1.0, True), (1.0, 1.25, False), (1.5, 1.25, True)):
+            with self.subTest(zoom=zoom, scale=scale, list_open=list_open):
+                reader = LivePresetReader(PresetLibrary(Path("nada"), extra_dirs=[]), FakeOcr())
+                unit = live.OCR_SCALE * zoom * scale
+                lines = [(f"{zoom:.0%}", 243 * unit, 14 * unit), ("13%", 1348 * unit, 14 * unit)]
+                lines += [(t, x * unit, y * unit) for t, x, y in (tabs if list_open else [("Components", 900, 69)])]
+                for pre, playing in ((AMBER, True), (LIT, False)):
+                    image = window(pre=pre, zoom=zoom * scale, list_open=list_open)
+                    self.assertIs(reader._playing(image, lines, scale), playing)
+                    self.assertIs(reader._playing(image, lines[1:], scale), playing)     # sem ler o zoom, vale o último
 
 
 class LibraryAndPickTest(unittest.TestCase):

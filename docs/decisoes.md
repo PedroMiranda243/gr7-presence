@@ -236,7 +236,7 @@ diz isso. A cópia do dia é feita na primeira volta do loop, então a prática 
 música; quem toca junto com uma gravação abre a faixa no Tape Deck. Até a 1.6.0, o nome da faixa ia para o cartão do
 Discord e não era guardado em lugar nenhum, de propósito.
 
-**Decisão.** Uma página de músicas, que vem desligada, contada pela faixa aberta.
+**Decisão.** Uma página de músicas, que vem desligada, contada pela faixa do Tape Deck.
 - **O nome da faixa só é gravado com o repertório ligado**, em `dados\`, e nunca vai para o log. Ao desligar, a pessoa
   escolhe entre guardar e apagar.
 - **A pessoa é quem cria a música.** Faixa com 5 minutos ou mais vira sugestão, com "Adicionar" e "Ignorar". Entrar
@@ -248,8 +248,7 @@ Discord e não era guardado em lugar nenhum, de propósito.
 **Alternativas.** Contar pelo nome do preset: não serve para quem não cria presets por música. Reconhecer a música pelo
 som: exigiria captar o áudio e consultar um serviço.
 
-**Preço.** O tempo é com a faixa aberta, e não com ela tocando: o Guitar Rig não conta isso para ninguém, e a tela diz.
-Antes de ligar não há histórico por música, e o tempo que um preset somou para uma música apagada não volta.
+**Preço.** Reconhecer que a faixa está tocando depende da tela (D15). Antes de ligar não há histórico por música, e o tempo que um preset somou para uma música apagada não volta.
 
 ## D14. O palco pronto troca na janela com o Guitar Rig aberto e no arquivo com ele fechado
 
@@ -272,3 +271,25 @@ passaria pelos controles do Tape Deck, e o programa viraria um tocador.
 **Preço.** Os cliques dependem do desenho da janela do Guitar Rig 7; uma versão que mude o lugar dos botões faz o palco parar com
 um aviso, até o programa ser atualizado. Só funciona no programa Guitar Rig 7, não no plugin. Com o vídeo, o programa não sabe se
 ele está tocando: conta o tempo enquanto a música continua sendo a do palco.
+
+## D15. Uma faixa aberta só vale tocando, e uma pausa vale por 5 minutos
+
+**Situação.** O Guitar Rig segura a faixa aberta até a pessoa trocar por outra, e reabre a última. O programa só via a faixa aberta:
+uma esquecida ficava no perfil e somava tempo com a pessoa estudando outra música. Aconteceu com quem usa o programa.
+
+**Decisão.** A cor do botão do Tape Deck na barra do Guitar Rig diz se a faixa toca: âmbar, está tocando (`live.deck_playing`).
+O `tape.py` decide a partir disso.
+- **Tocando, vale com qualquer preset.** É o sinal mais forte que há.
+- **Parada, vale por 5 minutos,** porque parar para repetir um trecho também é praticar aquela música.
+- **Parada e com um preset que não é da música, sai na hora.** Só com o repertório ligado e um preset na música: sem isso, trocar do
+  limpo para o solo tiraria a música certa.
+- **A que o Guitar Rig reabriu espera o play.** Ninguém escolheu tocá-la hoje.
+- **A música com a faixa esquecida não conta pelo preset dela,** senão a regra não valeria para quem usa o palco pronto.
+- **Sem conseguir ver, vale o que foi visto por último** (minimizado) ou, se nunca deu para ver (sem o OCR), a faixa aberta.
+
+**Alternativas.** Ouvir o som do Guitar Rig: com ASIO, que é como quase todo mundo toca, ele não passa pelo Windows. Ler o tempo que
+anda no Tape Deck: some quando o rack rola ou o Tape Deck está escondido, e a barra não. Esconder o Tape Deck também para o som
+(conferido pelo dono do projeto): o botão apagado quer mesmo dizer parada.
+
+**Preço.** Depende do desenho da janela, como o palco pronto (D14). Se o botão mudar de lugar, o programa volta a contar a faixa
+aberta. E ele vê a faixa, não a guitarra: tocando sozinha, ela conta.

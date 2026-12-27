@@ -46,11 +46,12 @@ A cada 5 segundos, o `app.tick()`:
    - a captura da janela lida pelo OCR, que dá o nome do preset na tela e se o rack está vazio;
    - o nome lido é casado com a biblioteca de presets, e o `.ngrr` encontrado dá o amp, a cadeia e as
      tags;
-   - os arquivos de áudio abertos pelo processo dão a faixa do Tape Deck.
+   - os arquivos de áudio abertos pelo processo dão a faixa do Tape Deck, e a cor do botão dele na barra, na mesma captura,
+     diz se ela está tocando. O `tape.py` decide quais faixas valem: uma esquecida não vai para o perfil nem soma tempo.
 4. Soma o tempo nas estatísticas (`dados\stats.json`, salvo a cada minuto e no fim da sessão). Para as
    conquistas, a sessão guarda também o tempo com preset próprio, por gênero, por fonte (guitarra,
-   baixo) e com faixa aberta no Tape Deck (só o tempo). Com o repertório ligado (`_playing_songs`), guarda
-   também o tempo de cada faixa, pelo nome, ou, sem faixa aberta, o da música ligada ao preset. O
+   baixo) e com uma faixa que vale no Tape Deck (só o tempo). Com o repertório ligado (`_playing_songs`), guarda
+   também o tempo de cada faixa, pelo nome, ou, sem faixa, o da música ligada ao preset. O
    `repertoire.py` junta isso por música quando a janela pede.
    A cada minuto, e quando uma sessão termina, o `AchievementTracker` (`achievements.py`) refaz a
    conta das conquistas a partir das sessões e registra o que foi destravado. As novas viram um aviso
@@ -108,7 +109,8 @@ flowchart LR
 ```
 
 As medidas são as dos exemplos aprovados, em pixels lógicos. O `Painter` multiplica pela escala de DPI
-do Windows, e por isso o desenho fica nítido em qualquer escala.
+do Windows, e por isso o desenho fica nítido em qualquer escala. A escala é a do monitor em que a janela
+está: quando ela vai para outro, a janela muda de tamanho e se desenha de novo (`MainWindow._check_scale`).
 
 O que não dá para desenhar fica com o Tkinter: os campos de texto são `tk.Entry` postos por cima do
 desenho do campo (a página devolve onde ficam), a lista de opções é uma janelinha sem borda, e o
@@ -143,7 +145,8 @@ A página lê o `Stage.status` enquanto ele roda, e o recado aparece no cartão 
 porque o Guitar Rig está na frente da janela.
 
 Sem faixa no Tape Deck, nada na tela diz que música é. O `Stage.playing` guarda a que o programa deixou pronta, e o tempo é dela
-até a pessoa abrir uma faixa nova, carregar o preset de outra música ou fechar o Guitar Rig.
+enquanto o preset carregado for dela: noutro preset ela espera, e volta com o preset. Sai de vez quando a pessoa abre uma faixa, dá
+play na que sobrou da música anterior ou fecha o Guitar Rig.
 
 ## Arquivos de dados
 
