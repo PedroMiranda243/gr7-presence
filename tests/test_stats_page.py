@@ -354,6 +354,8 @@ class NoteInTheWindowTest(unittest.TestCase):
         # não olha `page.focused`: o Windows só avisa o foco se a janela estiver na frente das outras
         self.assertEqual(str(win.win.focus_lastfor()), str(win._entries[f"note:{start}"].widget))
         self.assertGreater(win.view.canvasy(0), 0)         # rolou até o campo, no fim da página
+        # sem o aviso do foco, o texto de exemplo continua no campo e se mistura com o que o teste escreve
+        win._entries[f"note:{start}"].widget.event_generate("<FocusIn>")
         win._entries[f"note:{start}"].widget.insert(0, "Escrita na janela")
         root.update()
         win.close()
