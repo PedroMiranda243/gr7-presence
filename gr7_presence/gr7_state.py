@@ -193,7 +193,8 @@ def _parse_user_state(root: ET.Element, info: PresetInfo) -> None:
         info.is_factory = parts[1].lower() == "factory"
     if len(parts) >= 4 and info.is_factory:
         info.edition = parts[2]
-    if info.name is None and parts:
+    # Fechado com o som marcado como não salvo (*), o Guitar Rig grava o nome entre colchetes: "[RTM2 Power]".
+    if parts and info.name in (None, f"[{parts[-1]}]"):
         info.name = parts[-1]
 
 

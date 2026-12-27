@@ -46,10 +46,10 @@ LINK = K.Style(12.5, 600, K.AMBER, line=1.2)
 BADGE_COLS = 5
 LIGHT = [(0.0, (255, 179, 71, 0.32)), (0.55, (255, 106, 61, 0.12)), (1.0, (17, 19, 26, 0.0))]
 ROW_H = 6 + 13 * 1.4 + 6
-REC_H = 7 + 13 * 1.4 + 7
-REC_EDIT_H = 7 + 18 + 8 + 34 + 12        # a sessão com o campo da anotação aberto
-REC_NAME, PEN = 142, 30                  # onde começa o preset, e o espaço do lápis à direita
-REC_WIDE = 520                           # num painel mais estreito, a anotação usa a largura toda dele
+REC_H = 48                               # uma sessão numa linha só, com o botão "Anotar" à direita
+REC_H_NARROW = 54                        # num painel estreito, em duas linhas: o preset e, embaixo, quando e quanto tempo
+REC_WIDE = 520                           # a largura a partir da qual a sessão cabe numa linha
+REC_NAME, REC_TIME = 142, 24             # onde começa o preset, e o espaço entre o tempo e o botão
 CAL_CELL, CAL_GAP, CAL_LEFT, CAL_TOP = 13, 4, 20, 18
 CAL_WEEKS = 16           # o mínimo; janela mais larga mostra mais semanas
 LIST_BAR, LIST_VALUE, LIST_NAME = 92, 56, 200   # medidas do exemplo; a barra fica com o que sobrar
@@ -109,13 +109,11 @@ class StatsPage:
             self.on_change()
 
     # ---- a anotação de uma sessão ------------------------------------------------------------
-    def _toggle_note(self, start: float) -> None:
-        opening = start != self.noting
+    def _open_note(self, start: float) -> None:
         self._close_note()
-        if opening:
-            self.noting = start
-            if self.host:
-                self.host.edit(f"note:{start}")
+        self.noting = start
+        if self.host:
+            self.host.edit(f"note:{start}")
         self.on_change()
 
     def _type_note(self, text: str) -> None:
@@ -217,7 +215,7 @@ class StatsPage:
         amps_h = 2 + 36 + 18 + 12 + self._list_height(m, d["amps"], col)
         with_songs = d["songs"] is not None              # com as músicas, as sessões recentes ganham a sua linha
         recent_w = inner if with_songs else col
-        heights = [self._session_height(m, s, recent_w - 42) for s in d["summary"].recent]
+        heights = [self._session_height(m, s, recent_w - 42, t) for s in d["summary"].recent]
         recent_h = 2 + 36 + 18 + 12 + (sum(heights) or K.paragraph_height(m, t("recent_empty"), EMPTY, recent_w - 42))
         row1 = max(cal_h, presets_h)
         row2 = max(amps_h, 2 + 36 + 18 + 12 + self._list_height(m, d["songs"], col) if with_songs else recent_h)
@@ -428,16 +426,23 @@ class StatsPage:
             p.rrect(bx, by, fill_w, 6, 3, fill)
             p.text(x + w, ty, format_time(secs), ROW_SOFT, anchor="r")
 
-    def _session_height(self, m: K.Painter, s: dict, w: float) -> float:
+    def _session_height(self, m: K.Painter, s: dict, w: float, t: Translator) -> float:
+        wide, note = w >= REC_WIDE, s.get("note")
         if s.get("start") == self.noting:
-            return REC_EDIT_H
-        note = s.get("note")
-        return REC_H + (K.paragraph_height(m, note, NOTE, self._note_box(w)[1]) + 2 if note else 0)
+            return (14.5 + 18 + 8 if wide else REC_H_NARROW) + 34 + 12
+        if not note:
+            return REC_H if wide else REC_H_NARROW
+        note_w = self._note_box(m, w, t)[1]
+        return max(REC_H, 14.5 + 18 + 3 + K.paragraph_height(m, note, NOTE, note_w) + 9) if wide else \
+            REC_H_NARROW - 4 + K.paragraph_height(m, note, NOTE, note_w) + 9
 
     @staticmethod
-    def _note_box(w: float) -> tuple[float, float]:
-        """Onde a anotação começa e a largura dela: embaixo do preset ou, num painel estreito, da ponta à ponta."""
-        return (REC_NAME, w - REC_NAME - 100) if w >= REC_WIDE else (0, w)
+    def _note_button_w(m: K.Painter, t: Translator) -> float:
+        return max(m.measure(t(key), K.BUTTON) for key in ("note_add", "note_edit")) + 28
+
+    def _note_box(self, m: K.Painter, w: float, t: Translator) -> tuple[float, float]:
+        """Onde a anotação começa e a largura dela: embaixo do preset ou, num painel estreito, de ponta a ponta."""
+        return (REC_NAME, w - REC_NAME - self._note_button_w(m, t) - REC_TIME - 60) if w >= REC_WIDE else (0, w)
 
     def _recent(self, p: K.Painter, x: float, y: float, w: float, d: dict, heights: list[float], regions: list, fields: list,
                 t: Translator) -> None:
@@ -445,7 +450,7 @@ class StatsPage:
         if not recent:
             p.paragraph(x, y, t("recent_empty"), EMPTY, w)
             return
-        weekdays = t("weekdays_short").split(",")
+        weekdays, wide = t("weekdays_short").split(","), w >= REC_WIDE
         for i, s in enumerate(recent):
             top = y + sum(heights[:i])
             if i:
@@ -461,18 +466,31 @@ class StatsPage:
             live = d["live_start"] is not None and s.get("start") == d["live_start"]
             dur = t("stats_live") if live else format_time(s.get("seconds", 0))
             dur_style = LIVE if live else ROW
-            dur_w = p.text(x + w - PEN, top + 7, dur, dur_style, anchor="r")
-            p.text(x, top + 7, label, ROW_MUTED, max_w=130)
-            p.text(x + REC_NAME, top + 7, name, ROW, max_w=w - REC_NAME - 12 - dur_w - PEN)
-            start, note = s.get("start"), s.get("note") or ""
-            p.icon("pen", x + w - 15, top + 8.5, 15, K.AMBER if start == self.noting else K.ICON_OFF)
-            regions.append(K.Region(x + w - 24, top + 2, x + w + 8, top + REC_H - 2, lambda start=start: self._toggle_note(start),
-                                    f"pen:{start}", radius=8))
-            note_x, note_w = self._note_box(w)
-            if start == self.noting:
-                self._note_field(p, x + note_x, top + 7 + 18 + 8, w - note_x, start, note, regions, fields, t)
+            start, note, noting = s.get("start"), s.get("note") or "", s.get("start") == self.noting
+            bw = self._note_button_w(p, t)
+            if not noting:                               # com o campo aberto, quem fecha é o "Guardar"
+                text = t("note_edit" if note else "note_add")
+                by = top + (7 if wide else 10)
+                p.rrect(x + w - bw, by, bw, 34, 10, K.BTN, outline=K.BTN_LINE)
+                p.text(x + w - bw / 2, by + (34 - K.BUTTON.size * K.BUTTON.line) / 2, text, K.BUTTON, anchor="m")
+                regions.append(K.Region(x + w - bw, by, x + w, by + 34, lambda start=start: self._open_note(start),
+                                        f"write:{start}"))
+            if wide:
+                ty = top + 14.5
+                dur_w = p.text(x + w - bw - REC_TIME, ty, dur, dur_style, anchor="r")
+                p.text(x, ty, label, ROW_MUTED, max_w=130)
+                p.text(x + REC_NAME, ty, name, ROW, max_w=w - REC_NAME - 12 - dur_w - REC_TIME - bw)
+                note_y = ty + 18
+            else:
+                p.text(x, top + 9, name, ROW, max_w=w - bw - 12)
+                label_w = p.text(x, top + 27, label + "  ·  ", ROW_MUTED)
+                p.text(x + label_w, top + 27, dur, dur_style if live else ROW_MUTED)
+                note_y = top + REC_H_NARROW - 7
+            note_x, note_w = self._note_box(p, w, t)
+            if noting:
+                self._note_field(p, x + note_x, note_y + (8 if wide else 7), w - note_x, start, note, regions, fields, t)
             elif note:
-                p.paragraph(x + note_x, top + 7 + 18 + 2, note, NOTE, note_w)
+                p.paragraph(x + note_x, note_y + 3, note, NOTE, note_w)
 
     def _note_field(self, p: K.Painter, x: float, y: float, w: float, start: float, note: str, regions: list, fields: list,
                     t: Translator) -> None:

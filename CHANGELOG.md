@@ -13,18 +13,37 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 - **Repertório: as suas músicas e quanto tempo você passou em cada uma.** É uma página nova, que vem desligada; ligue nela
   mesma ou em **Ajustes › Extras**. O programa pega o nome da faixa aberta no Tape Deck e soma o tempo dela. Com 5
   minutos aberta, a faixa aparece para você adicionar ou ignorar.
-  - Cada música tem a situação (aprendendo ou pronta), uma anotação e os presets que você liga a ela.
+  - Cada música é um cartão, com o tempo de prática, a situação (aprendendo ou pronta), o preset e a backing track dela. Os
+    botões **Editar** e **Apagar** ficam no próprio cartão. Dá para guardar também uma anotação: o cartão ganha um
+    ícone, e um clique nele abre o texto ali mesmo. Com uma música em edição, clicar na aba **Repertório** ou sair
+    para outra fecha e guarda.
+  - Os cartões vêm em páginas de 4 (8 em tela cheia), com **Anterior**, os números e **Próxima**.
   - Duas versões da mesma faixa (a normal e a mais lenta, por exemplo) podem ser uma música só.
   - Toca sem faixa? Crie a música em **Nova música** e ligue um preset: sem faixa aberta, o tempo com ele conta para ela.
   - O tempo é com a faixa **aberta**: o programa não sabe se ela está tocando. E só conta a partir do dia em que você ligar.
+  - **Deixar palco pronto.** Em **Montar o palco** ou em **Editar**, escolha o preset e a backing track da música: um arquivo
+    do seu PC ou o link de um vídeo. Depois, um clique em **Deixar palco pronto** abre o Guitar Rig já com os dois. Com ele aberto, o programa
+    troca o preset e a faixa ali mesmo, sem fechar nada.
+    - Com um arquivo, dá para guardar também a velocidade, o tom e o trecho que repete. Eles entram sozinhos quando o Guitar
+      Rig está fechado. Com ele aberto, o programa avisa o que falta ajustar.
+    - Com um vídeo, ele abre no navegador, e o tempo conta para essa música até você abrir outra ou fechar o Guitar Rig.
+    - O programa pergunta antes de trocar um som que você não salvou, e só mexe no Guitar Rig quando você clica. Antes
+      de abrir, ele guarda uma cópia de como o Guitar Rig estava, em `dados\guitar-rig`.
+    - Funciona no programa Guitar Rig 7, não no plugin dentro de uma DAW.
   - Os nomes ficam só no seu PC, na pasta do programa e nas suas cópias de segurança. Ao desligar, você escolhe se guarda
     ou apaga.
 - **Músicas mais tocadas nas Estatísticas.** Com o repertório ligado, elas aparecem ao lado dos amplificadores, no período
   que você escolher (14 dias, 16 semanas ou tudo).
-- **Anotações da sessão.** Nas sessões recentes das Estatísticas, o lápis abre um campo para escrever o que você praticou ou
-  onde parou. Funciona mesmo com o repertório desligado.
+- **Anotações da sessão.** Nas sessões recentes das Estatísticas, o botão **Anotar** abre um campo para escrever o que você
+  praticou ou onde parou. Funciona mesmo com o repertório desligado.
 - **As cópias de segurança levam as músicas também.** Uma cópia feita antes desta versão não tem músicas; restaurar uma
   delas deixa as suas como estão.
+- **A janela abre um pouco mais alta,** para uma página de músicas caber inteira sem rolar. Numa tela pequena, ela se ajusta ao espaço que há.
+
+### Correções
+- A rodinha do mouse não empurra mais a página para baixo quando ela já cabe inteira na janela, o que deixava um vazio em cima.
+- O preset não aparece mais entre colchetes, como "[Nome]", logo depois de abrir o Guitar Rig. Acontecia quando ele tinha sido
+  fechado com o som marcado com * (não salvo).
 
 ## [1.6.1] - 2026-12-25
 

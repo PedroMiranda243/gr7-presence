@@ -35,6 +35,7 @@ colors:
   btn-stage: "#24262C"
   btn-stage-line: "#2C2E34"
   empty-line: "#2E3342"
+  sheet-line: "#343A4B"
   badge-off: "#1C1F29"
   badge-icon: "#2A1206"
   ok-bg: "#122923"
@@ -244,7 +245,7 @@ camadas, com uma luz quente que desce de cima (âmbar para laranja) só sobre o 
 preset que está no perfil, a barra de hoje no gráfico, a ação principal. Fica ao lado do Guitar Rig e
 do Discord, os dois escuros, e precisa conviver com eles sem se confundir com nenhum.
 
-A densidade é de ferramenta, não de site: uma janela de 960 × 640 (mínimo 860 × 560) com trilho de
+A densidade é de ferramenta, não de site: uma janela de 960 × 730 (mínimo 860 × 560) com trilho de
 78 px à esquerda e páginas que rolam. Os títulos e os números grandes são da Archivo larga e pesada; o
 resto é Segoe UI, discreto, no tamanho de leitura do Windows. Não há painéis iguais lado a lado
 competindo: um palco iluminado no topo e painéis apagados embaixo.
@@ -257,7 +258,7 @@ Tkinter só mostra a imagem num Canvas. Os tokens moram num lugar só: `gr7_pres
 - Luz radial quente só no palco de cada página; degradê âmbar → laranja só no que está "aceso".
 - Archivo 800 larga nos títulos e números; Segoe UI nos textos e controles.
 - Vermelho da marca só no amplificador da cadeia e no ícone do pedal.
-- Quase sem movimento: a imagem é trocada inteira; o Painel se redesenha a cada 1 s.
+- Quase sem movimento: a imagem é trocada inteira; o Painel se redesenha a cada 1 s. Só a anotação de uma música desliza.
 
 ## Colors
 
@@ -310,6 +311,7 @@ Escuros frios em camadas, uma luz quente e um vermelho de marca guardado para um
   **on-accent-off**, o mesmo texto com o botão desabilitado.
 - **pill** / **pill-line** / **pill-text**: as pílulas da cadeia sobre o palco. **btn-stage** /
   **btn-stage-line**: o botão secundário sobre o palco ou a página (Pausar, Mais tarde).
+- **sheet-line**: o contorno do painel da anotação e do botão dela aberto.
 - **empty-line**: o tracejado do cartão vazio. **badge-off** / **badge-icon**: a conquista ainda não
   ganha e o ícone escuro sobre a ganha. **ok-bg** / **warn-bg**: o fundo dos sinais da primeira
   abertura. **selection**: texto selecionado nos campos. **title-text**: o título na barra de título.
@@ -368,9 +370,13 @@ palco das Conquistas (Segoe UI 11,5/600, muted).
 
 ## Layout
 
-Janela de 960 × 640 px lógicos (mínimo 860 × 560); a primeira abertura tem área interna de 720 × 568,
+Janela de 960 × 730 px lógicos (mínimo 860 × 560); a primeira abertura tem área interna de 720 × 568,
 sem trilho. O trilho tem 78 px, com o ícone do pedal (34 px) no topo, uma entrada por página (64 px de
 largura, ícone de 20 px sobre rótulo, 6 px entre elas) e a versão nova presa embaixo.
+
+A altura é a de uma página cheia do Repertório (2 x 2, com os botões de página em cima e um recado curto no palco): o que couber
+nela não rola. Os exemplos aprovados antes da 1.7.0 têm 640 de altura; a largura é a mesma. Numa tela menor que isso, a janela
+abre com o espaço que há acima da barra de tarefas (`open_geometry`).
 
 As páginas têm margem de 24 px dos lados, 20 px em cima e 20 a 24 px embaixo, e 14 px entre blocos. O
 palco tem 28 px de respiro interno; os painéis, 21 px dos lados e 19 px em cima, com o título seguido
@@ -394,7 +400,11 @@ espaço de cada dia.
 Nas Estatísticas, com o repertório ligado, "Músicas mais tocadas" e "Amplificadores" dividem uma linha, e "Sessões
 recentes" ocupa a de baixo inteira. Desligado, "Amplificadores" e "Sessões recentes" dividem a última linha.
 
-No Repertório, a lista de músicas vira duas colunas a partir de 1200 px de conteúdo (tela cheia).
+No Repertório, os cartões das músicas ficam lado a lado: quantos couberem com 350 px ou mais, e nunca menos de 2 (dois de 860 a
+1120 px de janela, quatro em 1920). O quadro de uma música aberta usa a largura toda e entra no começo da linha em que estava o cartão
+dela, para não deixar um buraco no meio.
+Eles vêm em páginas de duas fileiras (4 cartões na janela normal, 8 em 1920). A última página guarda a altura das outras. Com uma página
+só, não há botões. A página de uma música aberta ou que acabou de entrar é a que aparece; o filtro e a volta à aba começam da primeira.
 
 Na página Conquistas, os grupos ficam em linhas de 5 medalhas, sem quebrar um grupo; grupos pequenos
 dividem a linha (Meta com Horários). Em cada linha, a medalha tem a mesma largura em todos os painéis.
@@ -426,10 +436,11 @@ ao palco, com centro acima da borda superior: âmbar a ~0,30–0,36 de opacidade
   que é a única peça "de fora" sobre o palco.
 - **Brilho da conquista** (a cor do pé da medalha a 75 %, deslocamento 10, desfoque 22, recuo −10, numa
   medalha de 52; proporcional nas outras): só a conquista ganha, que acende.
+- **Painel da anotação** (preto a 59 %, deslocamento 8, desfoque 24): o que desliza por cima do cartão de uma música.
 - **Botão do deslizante** (preto a 50 %, deslocamento 1, desfoque 4): o círculo branco do deslizante.
 
 ### Named Rules
-**The Flat Panel Rule.** Painel não tem sombra. Sombra só onde algo flutua (o cartão do Discord) ou
+**The Flat Panel Rule.** Painel não tem sombra. Sombra só onde algo flutua (o cartão do Discord, a anotação aberta) ou
 acende (a conquista ganha).
 
 ## Shapes
@@ -447,9 +458,17 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
 ### Buttons
 - **Shape:** cantos de 10 (secundário, 34 de altura) e 11 (principal, 38 de altura).
 - **Primary:** degradê horizontal âmbar → laranja, texto on-accent em 13,5/700. Um por tela (Atualizar
-  agora; o botão final da primeira abertura).
+  agora; o botão final da primeira abertura; no Repertório, "Guardar" com uma música aberta e, sem nenhuma, "Adicionar" da
+  faixa nova ou "Deixar palco pronto" da última música, os dois no palco).
 - **Secondary:** btn com contorno btn-line, texto 13/600, 14 px de respiro. O botão do palco (Pausar)
   usa a mesma forma num tom um pouco mais escuro (btn-stage) e pode ter ícone de 13 px e a seta da lista.
+- **Ação de uma linha:** o que dá para fazer com um item da lista (Editar, Apagar, Anotar, Adicionar) é um botão secundário com
+  o nome da ação, na ponta da linha. Nunca só um ícone, nem a linha inteira clicável: a setinha ao lado do tempo foi
+  confundida com uma lista de opções. A seta `down` fica só em quem abre algo embaixo ("Juntar outra faixa" e a anotação).
+- **Anotação (exceção, pedida e aprovada pelo dono do projeto):** o único botão só de ícone. 46 × 24, raio 8, `memo` de 15 e `down` de 12, embaixo da
+  situação da música. Só existe em quem tem anotação, e só mostra: escrever continua no "Editar". Aberto: selected, contorno sheet-line e `fold`.
+- **Apagar:** a pergunta toma o lugar do cartão (ou do pé do quadro), com "Cancelar" onde estava o "Apagar", para um clique duplo
+  não apagar. Além disso, a janela ignora o segundo clique de um duplo clique quando a página mudou e ele cairia em outro botão.
 - **Hover / Focus:** não há hover desenhado nos botões da página; o cursor vira mão. O foco do teclado é
   o contorno âmbar (ver Navegação).
 - **Disabled:** o degradê do principal é apagado a 45 % sobre o fundo (`update_page.py`).
@@ -460,6 +479,9 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
 - **Segmentado:** fundo field com contorno panel-line (raio 11); o segmento escolhido é selected com
   texto text, os outros muted, 12,5/600. Nas Estatísticas, o período; nas Conquistas, o filtro (Todas,
   Destravadas, Faltam); no Repertório, o filtro e a situação da música.
+- **Páginas (Repertório):** "Anterior" e "Próxima" (botões secundários, apagados nas pontas) com os números num segmentado entre eles, 8 de folga.
+  Se a página cabe na janela sem rolar, ficam em cima dos cartões, à direita de "Suas músicas"; se é preciso rolar, no centro, embaixo deles, onde
+  se chega rolando. No máximo 7 números; com mais páginas, a primeira, a última e as vizinhas, com "…" no lugar das outras.
 - **Pílula com ×:** a mesma pílula da cadeia, com o ícone `close` de 16 em muted à direita, para tirar uma faixa ou um
   preset da música. O × é a área clicável, com 30 px de largura.
 - **Link do painel:** "Ver todas" em 12,5/600 âmbar com a seta `right` de 13, à direita do título do
@@ -483,15 +505,31 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   embaixo, o botão secundário "Ver conquistas" (btn-stage). Some quando a página Conquistas abre.
 - **Palco das Conquistas:** à esquerda, o nível de músico (Archivo 44), os pontos, a barra de 10 px até o
   próximo nível (degradê aceso) e as marcas; à direita, a mais recente num painel de 250 px.
-- **Palco do Repertório:** 158 de altura. O que está contando agora ("Aberta agora no Tape Deck", com o ponto verde), o nome
-  em Archivo 46 (38 se não couber) e o tempo; à direita, numa coluna de 210 px, os presets da música em pílulas ou, com
-  uma faixa nova aberta, "Adicionar" e "Ignorar". Sem nada aberto, a última música, com a luz apagada.
-- **Música (linha):** 58 de altura, o nome (14/600) sobre os presets (12,5, muted), a situação (ponto âmbar = aprendendo,
-  `check` verde = pronta), quando foi a última vez ("aberta agora" em verde) e o tempo. Um clique abre as opções na
-  própria lista, num fundo stage de raio 12, com os rótulos numa coluna de 104 px.
-- **Sessão recente (linha):** 32 de altura, com o dia (muted), o preset a partir de 142 px, o tempo e, na ponta, o ícone `pen`
-  de 15 em icon-off (âmbar com a anotação aberta). A anotação fica embaixo do preset (13, text-lead); num painel com
-  menos de 520 px por dentro, ela usa a largura toda dele. O lápis abre um campo na própria linha, com "Guardar" ao lado.
+- **Palco do Repertório:** 172 de altura; cresce se o recado for comprido. À esquerda, o que está contando agora ("Aberta agora",
+  com o ponto verde), o nome em Archivo 46 (menor, ou em duas linhas de 24, se não couber) e o tempo. À direita, numa coluna de 268 px, o que o botão abre e
+  "Deixar palco pronto" ou, com uma faixa nova aberta, "Adicionar" e "Ignorar". Sem nada aberto, a última música, com a luz
+  apagada e o botão aceso. Com a página em "Nova música", o quadro toma o lugar do palco.
+- **Música (cartão):** panel, raio 16, 18 de respiro, 184 de altura (todos da linha têm a do mais alto). O nome (Archivo 700, 18;
+  15 ou reticências se não couber), a situação à direita (ponto âmbar = aprendendo, `check` verde = pronta), "3 h 20 de prática ·
+  ontem" (12, muted), o que o palco abre e, no pé, "Deixar palco pronto" à esquerda e "Editar" e "Apagar" à direita. A música aberta
+  agora tem a luz do palco e "aberta agora" em verde. Sem palco escolhido, "Montar o palco" abre o quadro.
+- **Painel da anotação:** desliza de baixo do botão dela, por cima do cartão, sem mudar nada de lugar: field, contorno sheet-line, raio 12, 10 de recuo
+  de cada lado, texto 13 em text-lead com 14 × 11 de respiro. Da altura do texto, e nunca menos de 45 (cobre as duas linhas do cartão). Fecha no
+  próprio botão, com Esc ou com um clique fora, e esse clique vale: os botões do cartão continuam à vista. Um por vez.
+- **O que o palco abre:** duas linhas de ícone (16; o `amp`, 19; âmbar) e texto (13): `amp` e o preset; `note` e o arquivo, com os ajustes ao
+  lado em muted ("80 % · tom −2"), ou `play` e "Vídeo do YouTube". O que falta fica em faint ("Sem faixa"). Se os ajustes não
+  cabem ao lado do nome, descem para uma linha deles.
+- **Recados do palco pronto (13/600):** trabalhando, em âmbar, no lugar dos botões (e os outros "Deixar palco pronto" ficam
+  apagados); a pergunta em text, com "Trocar" e "Cancelar"; o erro em brasa, no lugar das duas linhas, com "Editar" ou "Tentar de
+  novo" e "Fechar"; "Palco pronto." em verde, por 20 s; o que falta ajustar em âmbar, no palco do alto, por até 10 min.
+- **Quadro da música:** o que "Editar" e "Nova música" abrem, com 24 de respiro. Duas metades com um fio no meio: "A música" (nome,
+  situação, anotação) e "O palco" (preset, backing track, velocidade, tom, repetir). Rótulo em cima do campo (12,5/600, muted).
+  Embaixo, "Outras versões desta música" (as outras faixas e presets dela), com uma linha que diz para que serve (12,5, muted), e o
+  pé, com "Apagar música" à esquerda e "Guardar" à direita. Ele abre sempre à vista: a página rola até ele.
+- **Sessão recente (linha):** 48 de altura, com o dia (muted), o preset a partir de 142 px, o tempo e o botão "Anotar"
+  ("Editar", se já há anotação). A anotação fica embaixo do preset (13, text-lead). Num painel com menos de 520 px por
+  dentro, a sessão tem duas linhas (o preset e, embaixo, o dia e o tempo; 54 de altura) e a anotação usa a largura toda. O
+  botão abre um campo na própria linha, com "Guardar" ao lado.
 - **Prévia do Discord:** reproduz o cartão real nas cores do Discord (card, raio 8, imagem de 64 com o
   amplificador desenhado, quatro linhas, botões de 30 px). Montada pelas mesmas funções que mandam a
   atividade. Embaixo, tracinhos de 16 × 4 indicam o cartão do rodízio (âmbar o atual).
@@ -517,7 +555,8 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
 - **Trilho:** Painel, Estatísticas, Repertório, Conquistas e Ajustes; ícone de traço de 20 px sobre rótulo 10,5/600. Página atual: fundo rail-on, ícone âmbar,
   rótulo text. Mouse por cima: fundo field. Fora: icon-off. A versão nova fica embaixo, em âmbar, com
   um ponto laranja. O mesmo ponto (3,5 de raio, no canto de cima do item) marca a Conquistas com
-  conquista não vista, a não ser que ela seja a página aberta.
+  conquista não vista, a não ser que ela seja a página aberta. Quem clica na aba do Repertório vê sempre os cartões, venha de
+  outra aba ou já esteja nela: o quadro de uma música em edição fecha, com o que foi escrito guardado, e a página volta ao começo.
 - **Teclado:** Tab e Shift+Tab percorrem trilho, página (de cima para baixo) e painel da direita; Enter
   ou espaço acionam; setas mexem no deslizante; na lista de opções, setas escolhem, Enter confirma, Esc
   fecha. O controle com foco ganha um contorno âmbar de 2 px (no mínimo 2 px de tela), 3 px para fora,
@@ -531,7 +570,8 @@ dentro do texto do cartão do Discord, porque é o que o Discord mostra.
 ### Movimento
 Quase nenhum. Cada mudança redesenha a imagem e troca de uma vez (pedidos seguidos se juntam em um
 desenho). O Painel se redesenha a cada 1 s para contar o tempo do cartão e o "troca em"; as outras
-páginas, a cada 10 s; minimizada, nada é desenhado. Não há transição, fade nem animação.
+páginas, a cada 10 s; minimizada, nada é desenhado. A única animação é a do painel da anotação, pedida pelo dono do projeto: desce em
+180 ms, rápido no começo e suave no fim, e sobe do mesmo jeito. Com os "Efeitos de animação" do Windows desligados, abre de uma vez.
 
 ## Do's and Don'ts
 
@@ -555,4 +595,4 @@ páginas, a cada 10 s; minimizada, nada é desenhado. Não há transição, fade
 - **Don't** fazer uma fileira de painéis iguais do mesmo peso como primeira vista.
 - **Don't** usar arte, logo ou marca da Native Instruments; o ícone é o pedal de `tools/icone_pedal.py`.
 - **Don't** usar as cores do cartão do Discord (card, card-muted, card-button) fora da prévia.
-- **Don't** desenhar com tamanho fixo em pixels de tela nem criar animação.
+- **Don't** desenhar com tamanho fixo em pixels de tela nem criar outra animação além da do painel da anotação.

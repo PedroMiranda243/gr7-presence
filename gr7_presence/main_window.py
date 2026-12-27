@@ -3,19 +3,23 @@
 Uma janela só, com uma página para cada assunto, em vez de uma janela para cada coisa. Cada página se
 desenha numa imagem do Pillow (`ui_kit`); aqui fica só o Tkinter: a rolagem, os cliques e o arrastar,
 os campos de texto (tk.Entry por cima do desenho), as listas de opções, a atualização a cada
-10 segundos e a barra de título escura.
+10 segundos, o painel que desliza por cima da página (`Rendered.sheet`) e a barra de título escura.
 
 Uma página tem `key`, `icon`, `label_key` e `render(largura, escala, t)`. Opcionalmente, `side_width` e
 `render_side(...)` para um painel fixo à direita (a prévia dos Ajustes), `focus_field(chave)`,
-`end_drag()` e `on_show()`, chamado quando a página aparece (a Conquistas marca as novas como vistas).
+`end_drag()`, `on_show()`, chamado quando a página aparece (a Conquistas marca as novas como vistas),
+`on_leave()`, quando a pessoa vai para outra, e `go_home()`, no clique na aba da página que já está aberta (nos dois,
+o Repertório fecha o quadro da música).
 A janela dá à página `on_change` (pede para redesenhar) e `host` (esta janela).
 """
 from __future__ import annotations
 
 import ctypes
 import logging
+import time
 import tkinter as tk
 import tkinter.font as tkfont
+from ctypes import wintypes
 from typing import Callable
 
 from PIL import ImageTk
@@ -26,12 +30,14 @@ from .i18n import Translator
 
 log = logging.getLogger(__name__)
 
-SIZE = (960, 640)          # pixels lógicos, como nos exemplos aprovados
+SIZE = (960, 730)          # pixels lógicos: a largura dos exemplos e a altura de uma página inteira do Repertório, sem rolar
 MIN_SIZE = (860, 560)
 RAIL_W = 78
 ITEM_H = 10 + 20 + 6 + 10.5 + 8
 REFRESH_MS = 10_000
 WHEEL_STEP = 60            # pixels lógicos por clique da roda do mouse
+DOUBLE_CLICK = 0.5         # segundos entre os dois cliques de um duplo clique, o padrão do Windows
+SLIDE_S, SLIDE_STEP_MS = 0.18, 15    # o painel que desliza: o tempo todo e o de cada quadro
 RAIL_LABEL = K.Style(10.5, 600, K.ICON_OFF, line=1.0)
 MENU_ITEM_H = 32
 TRANSPARENT = "#010203"    # cor que o Windows deixa transparente na lista de opções (cantos redondos)
@@ -56,6 +62,40 @@ def dark_title_bar(win: tk.Misc) -> None:
             dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(value), ctypes.sizeof(value))
     except (AttributeError, OSError, ValueError, tk.TclError) as exc:
         log.debug("Barra de título padrão: %s", exc)
+
+
+def screen_room() -> tuple[int, int, int, int] | None:
+    """Onde uma janela cabe na tela principal: x, y, e a largura e a altura de dentro dela, já sem a moldura e a barra de tarefas."""
+    area, frame = wintypes.RECT(), wintypes.RECT()
+    try:
+        user32 = ctypes.windll.user32
+        if not user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0):          # SPI_GETWORKAREA
+            return None
+        user32.AdjustWindowRectEx(ctypes.byref(frame), 0x00CF0000, False, 0)            # WS_OVERLAPPEDWINDOW
+    except (AttributeError, OSError):
+        return None
+    return (area.left, area.top, area.right - area.left - (frame.right - frame.left),
+            area.bottom - area.top - (frame.bottom - frame.top))
+
+
+def open_geometry(size: tuple[int, int], min_size: tuple[int, int], room: tuple[int, int, int, int] | None) -> str:
+    """O tamanho com que a janela abre. O Windows escolhe o lugar; só numa tela pequena (um notebook, ou a escala em 150 %) ela
+    encolhe até caber e vai para o alto: senão, o fim dela ficaria embaixo da barra de tarefas."""
+    w, h = size
+    if not room or (w <= room[2] and h <= room[3]):
+        return f"{w}x{h}"
+    w, h = max(min(w, room[2]), min_size[0]), max(min(h, room[3]), min_size[1])
+    return f"{w}x{h}+{room[0] + max(0, (room[2] - w) // 2)}+{room[1]}"
+
+
+def animations_on() -> bool:
+    """A opção "Efeitos de animação" do Windows. Desligada, o painel abre e fecha de uma vez."""
+    on = ctypes.c_int(1)
+    try:
+        ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(on), 0)      # SPI_GETCLIENTAREAANIMATION
+    except (AttributeError, OSError):
+        pass
+    return bool(on.value)
 
 
 def render_rail(height: float, scale: float, pages: list, selected: str, hover: str | None,
@@ -213,9 +253,12 @@ class MainWindow:
         self._drag: K.Region | None = None
         self._menu: tk.Toplevel | None = None
         self._menu_at = ""                          # posição e tamanho da janela quando a lista abriu
+        self._sheet: K.Sheet | None = None          # o painel aberto por cima da página
+        self._sheet_part, self._sheet_to = 0.0, 0   # quanto dele já desceu, e para onde vai (1 abre, 0 fecha)
         self._thumb_h = 0
         self._jobs: dict[str, str] = {}
         self._kb: tuple[str, str] | None = None   # controle com o foco do teclado: (área, chave)
+        self._last_press: tuple[str | None, float, int, int] = (None, 0.0, 0, 0)     # o último clique: em quê, quando e onde
         for p in pages:
             p.on_change = self.request_render
             p.host = self
@@ -225,8 +268,9 @@ class MainWindow:
         self.win.configure(bg=K.BG)
         # O programa é DPI aware: o desenho é feito em pixels de tela, na escala do Windows.
         self.scale = s = max(1.0, self.win.winfo_fpixels("1i") / 96)
-        self.win.geometry(f"{round(size[0] * s)}x{round(size[1] * s)}")
-        self.win.minsize(round(min_size[0] * s), round(min_size[1] * s))
+        size, min_size = ((round(w * s), round(h * s)) for w, h in (size, min_size))
+        self.win.geometry(open_geometry(size, min_size, screen_room()))
+        self.win.minsize(*min_size)
         self.win.protocol("WM_DELETE_WINDOW", self.close)   # o ícone vem do iconbitmap(default=) da bandeja
         families = set(tkfont.families(self.win))
         family = "Segoe UI Variable Text" if "Segoe UI Variable Text" in families else "Segoe UI"
@@ -240,6 +284,7 @@ class MainWindow:
         self.side = tk.Canvas(self.win, width=1, bg=K.BG, highlightthickness=0, bd=0)
         self._rail_item = self.rail.create_image(0, 0, anchor="nw")
         self._page_item = self.view.create_image(0, 0, anchor="nw")
+        self._sheet_item = self.view.create_image(0, 0, anchor="nw", state="hidden")
         self._thumb_item = self.view.create_image(0, 0, anchor="ne", state="hidden")
         self._side_item = self.side.create_image(0, 0, anchor="nw")
 
@@ -258,7 +303,9 @@ class MainWindow:
         self.win.bind("<MouseWheel>", self._wheel)
         self.win.bind("<Configure>", self._window_moved, add="+")
         self.win.bind("<Unmap>", self._window_moved, add="+")
-        # Teclado: Tab e Shift+Tab andam pelos controles, Enter ou espaço acionam, setas mexem no deslizante.
+        # Teclado: Tab e Shift+Tab andam pelos controles, Enter ou espaço acionam, setas mexem no deslizante,
+        # Esc fecha o painel aberto por cima da página.
+        self.win.bind("<Escape>", lambda _e: self._leave_sheet())
         self.win.bind("<Tab>", lambda _e: self._tab(1))
         self.win.bind("<Shift-Tab>", lambda _e: self._tab(-1))
         for canvas in (self.rail, self.view, self.side):
@@ -270,7 +317,7 @@ class MainWindow:
         self._jobs["title"] = self.win.after_idle(lambda: dark_title_bar(self.win))
         self._layout_side()
         self._jobs["refresh"] = self.win.after(self._refresh_ms(), self._refresh)
-        self._shown()
+        self._tell("on_show")
         self.focus()
 
     # ---- abrir, trocar de página, fechar ----------------------------------------------------
@@ -281,24 +328,28 @@ class MainWindow:
     def show(self, page: str) -> None:
         if page in self.by_key and page != self.current:
             self.close_menu()
+            self._leave_sheet()
+            self._hide_sheet()            # a página que vem é outra: não há o que deslizar
+            self._tell("on_leave")
             self.view.focus_set()
             self._kb = None
             self.current = page
             self.view.yview_moveto(0)
             self._layout_side()
             self.win.update_idletasks()   # sem o painel da direita, a página é mais larga: desenha já no tamanho certo
-            self._shown()
+            self._tell("on_show")
             self.render_page()
             self.render_rail()
         self.focus()
 
-    def _shown(self) -> None:
-        hook = getattr(self.page, "on_show", None)
-        if hook:
+    def _tell(self, hook: str) -> None:
+        """Avisa a página de agora de que ela apareceu (`on_show`) ou vai sair (`on_leave`)."""
+        call = getattr(self.page, hook, None)
+        if call:
             try:
-                hook()
-            except Exception:   # um defeito aqui não pode impedir a página de abrir
-                log.exception("Falha ao abrir a página %s", self.current)
+                call()
+            except Exception:   # um defeito aqui não pode impedir a troca de página
+                log.exception("Falha no %s da página %s", hook, self.current)
 
     def focus(self) -> None:
         self.win.deiconify()
@@ -375,8 +426,10 @@ class MainWindow:
         self._page = rendered
         self._photos["page"] = ImageTk.PhotoImage(rendered.image)
         self.view.itemconfigure(self._page_item, image=self._photos["page"])
-        self.view.configure(scrollregion=(0, 0, rendered.image.width, rendered.image.height))
+        # nunca menor que a janela: o Tk rola a sobra, e a rodinha empurraria a página para baixo
+        self.view.configure(scrollregion=(0, 0, rendered.image.width, max(rendered.image.height, self.view.winfo_height())))
         self._sync_fields(rendered.fields)
+        self._sync_sheet(rendered.sheet)
         self._update_thumb()
         self._draw_ring()
 
@@ -431,6 +484,11 @@ class MainWindow:
             self._focus_target(("entry", key))
             entry.widget.icursor("end")
 
+    def reveal(self, y0: float, y1: float) -> None:
+        """Rola a página até mostrar o que abriu nela, se estiver fora da vista."""
+        if self._page:
+            self._scroll_to(y0, y1)
+
     def field_focus(self, key: str | None) -> None:
         handler = getattr(self.page, "focus_field", None)
         if handler:
@@ -453,6 +511,75 @@ class MainWindow:
         y = self.view.canvasy(0) + top * (view_h - thumb_h) / max(1e-6, 1 - (bottom - top))
         self.view.coords(self._thumb_item, self.view.winfo_width() - round(3 * self.scale), y)
         self.view.itemconfigure(self._thumb_item, state="normal")
+
+    # ---- o painel que desliza por cima da página -------------------------------------------------
+    def _sync_sheet(self, sheet: K.Sheet | None) -> None:
+        """A página acabou de se desenhar: abre o painel que apareceu nela, fecha o que sumiu e refaz o que continua."""
+        old, was_open = self._sheet, self._sheet_to
+        if sheet:
+            self._sheet = sheet
+            if not old or old.key != sheet.key:
+                self._sheet_part = 0.0
+                was_open = 0
+            if not was_open:
+                self._show_whole(sheet)
+                self._slide(1)
+            else:
+                self._draw_sheet()
+        elif old:
+            if was_open:
+                self._slide(0)
+            else:
+                self._draw_sheet()
+
+    def _slide(self, to: int) -> None:
+        start, since, animated = self._sheet_part, time.monotonic(), animations_on()
+        self._sheet_to = to
+        self._stop_slide()
+
+        def step():
+            k = min(1.0, (time.monotonic() - since) / SLIDE_S) if animated else 1.0
+            self._sheet_part = start + (to - start) * (1 - (1 - k) ** 3)        # rápido no começo, suave no fim
+            if k == 1 and not to:
+                self._hide_sheet()
+                return
+            self._draw_sheet()
+            if k < 1:
+                self.later(SLIDE_STEP_MS, step, key="sheet")
+        step()
+
+    def _draw_sheet(self) -> None:
+        if not self._page:
+            return
+        x, y, image = K.sheet_frame(self._page.image, self._sheet, self._sheet_part, self.scale)
+        self._photos["sheet"] = ImageTk.PhotoImage(image)
+        self.view.itemconfigure(self._sheet_item, image=self._photos["sheet"], state="normal")
+        self.view.coords(self._sheet_item, x, y)
+
+    def _show_whole(self, sheet: K.Sheet) -> None:
+        """Num cartão no fim da janela, rola só o que falta para o painel aparecer inteiro, com o botão dele em cima."""
+        top, height = self.view.canvasy(0), self.view.winfo_height()
+        above, below = (sheet.y - 40) * self.scale, (sheet.y + sheet.h + 16) * self.scale
+        move = above - top if above < top else max(0.0, min(below - top - height, above - top))
+        self.view.yview_scroll(round(move), "units")
+
+    def _hide_sheet(self) -> None:
+        self._sheet, self._sheet_part, self._sheet_to = None, 0.0, 0
+        self._stop_slide()
+        self.view.itemconfigure(self._sheet_item, image="", state="hidden")     # o Tk reclama de um item com imagem apagada
+        self._photos.pop("sheet", None)
+
+    def _stop_slide(self) -> None:
+        if "sheet" in self._jobs:
+            self.win.after_cancel(self._jobs.pop("sheet"))
+
+    def _leave_sheet(self, target: str | None = None) -> None:
+        """Clicou ou foi para outro lugar: fecha o painel. O botão dele (`target`) já fecha sozinho."""
+        if self._sheet and self._sheet_to and target != self._sheet.key:
+            self._sheet.close()
+
+    def _on_sheet(self, event) -> bool:
+        return bool(self._sheet and self._sheet_to) and self._sheet.hit(*self._page_point(event))
 
     # ---- lista de opções -----------------------------------------------------------------------
     def open_menu(self, x: float, y: float, width: float, options: list[tuple[object, str]], current: object,
@@ -579,7 +706,7 @@ class MainWindow:
         return self.view.canvasx(event.x) / self.scale, self.view.canvasy(event.y) / self.scale
 
     def _page_region(self, event) -> K.Region | None:
-        if not self._page:
+        if not self._page or self._on_sheet(event):         # o que está atrás do painel não recebe o clique
             return None
         x, y = self._page_point(event)
         return next((r for r in self._page.regions if r.hit(x, y)), None)
@@ -591,7 +718,16 @@ class MainWindow:
         self.view.focus_set()   # clicar fora de um campo de texto tira o foco dele
         self._kb = None         # com o mouse, o contorno do teclado some
         self._draw_ring()
+        if self._on_sheet(event):
+            return              # o painel é para ler: o clique nele não faz nada, nem o fecha
         region = self._page_region(event)
+        key, now = region.key if region else None, time.monotonic()
+        last_key, last_at, x, y = self._last_press
+        if last_key and (key != last_key or region.toggle) and now - last_at < DOUBLE_CLICK \
+                and max(abs(event.x - x), abs(event.y - y)) < 5:
+            return              # o segundo clique de um duplo clique: cairia em outro botão, ou desfaria o primeiro
+        self._last_press = (key, now, event.x, event.y)
+        self._leave_sheet(key)
         if not region:
             return
         if region.drag:
@@ -621,6 +757,7 @@ class MainWindow:
 
     def _side_click(self, event) -> None:
         self._kb = None
+        self._leave_sheet()
         self._draw_ring()
         region = self._side_region(event)
         if region:
@@ -643,6 +780,7 @@ class MainWindow:
 
     def _rail_click(self, event) -> None:
         self._kb = None
+        self._leave_sheet()
         self._draw_ring()
         region = self._rail_region(event)
         if not region:
@@ -653,8 +791,17 @@ class MainWindow:
         if region.key == "update" and "update" not in self.by_key:
             if self.on_update:
                 self.on_update()
+        elif region.key == self.current and hasattr(self.page, "go_home"):
+            self._go_home()
         else:
             self.show(region.key)
+
+    def _go_home(self) -> None:
+        """Clique na aba que já está aberta: a página volta ao começo, como para quem acaba de chegar nela."""
+        self.view.focus_set()
+        self.page.go_home()
+        self.view.yview_moveto(0)
+        self.render_page()
 
     # ---- teclado ------------------------------------------------------------------------------
     def _targets(self) -> list[tuple[str, str]]:
@@ -686,6 +833,7 @@ class MainWindow:
 
     def _focus_target(self, target: tuple[str, str]) -> None:
         area, key = target
+        self._leave_sheet(key if area == "page" else None)
         if area == "entry":
             self._kb = None
             self._draw_ring()

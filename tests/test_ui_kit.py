@@ -81,6 +81,35 @@ class PainterTest(unittest.TestCase):
         self.assertTrue(K.ARCHIVO.exists())
         self.assertTrue((K.ARCHIVO.parent / "OFL.txt").exists())   # a licença vai junto
 
+    def test_wrap_keeps_a_number_with_its_unit(self):
+        p, style = K.Painter(10, 10, 1.0), K.Style(13, 600)
+        w = p.measure("velocidade em 80", style) + 2              # cabe o número, mas não o "%"
+        self.assertEqual(p.wrap("velocidade em 80\u00a0%", style, w), ["velocidade em", "80\u00a0%"])
+
+    def test_wrap_can_break_a_word_that_does_not_fit(self):
+        p, style, link = K.Painter(10, 10, 1.0), K.Style(13), "https://exemplo.com/" + "aula" * 30
+        self.assertEqual(p.wrap(f"ver {link}", style, 200), ["ver", link])           # sem pedir, a palavra fica inteira
+        lines = p.wrap(f"ver {link} hoje", style, 200, split=True)
+        self.assertEqual(lines[0], "ver")
+        self.assertEqual("".join(lines[1:]), f"{link} hoje")
+        self.assertLessEqual(max(p.measure(line, style) for line in lines), 200)
+        self.assertEqual(p.wrap("ab", style, 1, split=True), ["a", "b"])               # nem numa largura absurda ele trava
+
+    def test_sheet_frame(self):
+        body = K.Painter(200, 80, 1.5, "#FF00FF").img
+        page, sheet = K.Painter(400, 300, 1.5).img, K.Sheet("n", 50, 60, 200, 80, body, None)
+        untouched = page.copy()
+        for part in (0.0, 0.3, 1.0):
+            x, y, image = K.sheet_frame(page, sheet, part, 1.5)
+            pink = [(px + x, py + y) for px in range(image.width) for py in range(0, image.height)
+                    if image.getpixel((px, py)) == (255, 0, 255)]
+            low = max((py for _px, py in pink), default=0)
+            self.assertLessEqual(low, (60 + 80 * part) * 1.5)
+            self.assertEqual(bool(pink), part > 0)
+        self.assertGreater(low, (60 + 80) * 1.5 - 15)
+        self.assertEqual(page.tobytes(), untouched.tobytes())      # a imagem da página continua limpa para o quadro seguinte
+        K.sheet_frame(K.Painter(40, 30, 1.5).img, sheet, 0.5, 1.5)  # a página encolheu e acaba antes do painel
+
     def test_segmented_regions(self):
         p = K.Painter(400, 60, 1.0)
         clicked = []

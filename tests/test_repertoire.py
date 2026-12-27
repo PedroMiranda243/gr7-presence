@@ -12,7 +12,9 @@ from gr7_presence.config import DEFAULTS, Config
 from gr7_presence.detector import Target
 from gr7_presence.gr7_state import PresetInfo, PresetReader
 from gr7_presence.preset_library import PresetLibrary
-from gr7_presence.repertoire import LEARNING, READY, Repertoire, Song, clean_song, new_song, played, suggestions, top_songs
+from gr7_presence.repertoire import (LEARNING, READY, REPEAT_PART, Repertoire, Setup, Song, clean_setup, clean_song, new_song, played,
+                                     suggestions, top_songs)
+from gr7_presence.stage import DONE, FAILED, OnStage, Status
 from gr7_presence.stats import Stats
 
 TODAY = date(2026, 12, 26)
@@ -74,6 +76,12 @@ class SongsTest(Files):
     def test_wrong_types_are_dropped(self):
         self.assertIsNone(clean_song({"name": "sem id"}))
         self.assertIsNone(clean_song("texto"))
+        self.assertEqual(clean_setup("texto"), Setup())
+        good = {"preset": "P", "file": "C:/f.mp3", "video": "", "speed": 80, "pitch": -2, "repeat": REPEAT_PART, "start": 5.0, "end": 9.5}
+        self.assertEqual(clean_setup(good), Setup("P", "C:/f.mp3", "", 80, -2, REPEAT_PART, 5.0, 9.5))
+        self.assertEqual(clean_setup({"preset": 3, "file": None, "video": "arquivo://x", "speed": 900, "pitch": True, "repeat": "x",
+                                      "start": "5", "end": float("nan")}), Setup())
+        self.assertEqual(clean_setup({**good, "video": "https://a.b"}).video, "")      # os dois não: vale o arquivo
         self.assertEqual(clean_song({"id": "a", "name": 5, "status": "x", "tracks": ["F", 3, "F"], "presets": "P", "note": None,
                                      "added": True}), Song("a", "", LEARNING, ("F",)))
 
@@ -225,6 +233,27 @@ class LoopTest(unittest.TestCase):
         self.assertEqual(self.passed(rack="scratch"), ((), None))                 # montado do zero: não é o preset
         self.assertEqual(self.passed(preset=None), ((), None))
 
+    def test_the_song_on_stage_counts(self):
+        """Com o vídeo no navegador não há faixa no Tape Deck: conta a música que o palco pronto deixou."""
+        self.config.update("repertoire", True)
+        self.app.stage._on_stage = OnStage("b", ("Riff",), (999_999_999, 1_792_985_871.2), frozenset({"Velha"}), 0.0)
+        self.assertEqual(self.passed(), ((), "b"))                                # e não a "a", dona do preset
+        self.assertEqual(self.passed(tracks=["Velha"]), ((), "b"))
+        self.assertEqual(self.passed(preset=None, rack="scratch"), ((), "b"))     # mexeu no som: a música é a mesma
+        self.assertEqual(self.passed(tracks=["Nova"]), (("Nova",), None))
+        self.assertEqual(self.passed(), ((), "a"))
+
+    def test_the_stage_tells_what_the_person_cannot_see(self):
+        """O Guitar Rig fica na frente da janela: a falha e o que falta ajustar viram aviso do Windows."""
+        notes = []
+        self.app.on_note = lambda title, body: notes.append((title, body))
+        self.app.repertoire.put(Song("a", "A", stage=Setup("Riff", "x.mp3", speed=80)))
+        for status in (Status("a", DONE, "stage_done"), Status("a", DONE, "stage_done", ("speed",)),
+                       Status("a", FAILED, "stage_err_open"), Status("outra", FAILED, "stage_err_open")):
+            self.app.stage.on_end(status)
+        self.assertEqual(notes, [("Palco pronto.", "Palco pronto. Falta ajustar à mão no Tape Deck: velocidade em 80\u00a0%."),
+                                 ("O palco não ficou pronto", "O Guitar Rig não abriu.")])
+
     def test_names_never_reach_the_log(self):
         self.config.update("repertoire", True)
         with self.assertLogs("gr7_presence", "DEBUG") as logs:
@@ -239,7 +268,9 @@ class LoopTest(unittest.TestCase):
         self.assertFalse(self.app.has_songs())
         self.app.stats.sessions = [session(1, {"Faixa": 600})]
         self.assertTrue(self.app.has_songs())
+        copy_ = self.app.stage._keep(b"estado com o caminho de uma faixa")
         self.app.forget_songs()
+        self.assertFalse(copy_.exists())
         self.assertFalse(self.app.has_songs())
 
     def test_backup_has_the_songs(self):

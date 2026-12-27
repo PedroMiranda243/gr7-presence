@@ -83,3 +83,56 @@ def ngrr(preset: dict = FUNK) -> bytes:
     return (b"\x00" * 12 + b"hsin" + b"\x01" * 24
             + (XML_DECL + info).encode("utf-8") + b"\x00\x02\x00\x00 LMX"
             + (XML_DECL + rack_xml(preset["components"])).encode("utf-8") + b"\x00" * 8)
+
+
+# O estado com que o Guitar Rig abre, com o que o gr7_edit.py troca: as partes fixas do rack e a tela de presets.
+def _fixed(number: int, name: str, body: str) -> str:
+    return (f'      <fix-component id="{number}" name="{name}">\n        <complete>\n{body}\n        </complete>\n'
+            "      </fix-component>\n")
+
+
+def _device(number: int, name: str, mark: str = "") -> str:
+    return (f'      <component id="{number}" name="{escape(name)}" uuid="u{number}">\n'
+            f'        <parameter id="Pwr" name="Power" value="1.000000" mark="{mark}"/>\n      </component>')
+
+
+def full_rack(mark: str, devices: list[str], looper: str = "", deck: str = "<tapedeckbase/>", old: bool = False) -> str:
+    """O rack como o Guitar Rig 7 grava; `mark` diz de quem ele é. Os presets de versões antigas (`old`) têm menos partes."""
+    params = "".join(f'          <parameter id="{k}" name="{n}" value="{v}"/>\n' for k, n, v in (
+        ("te", "Speed", "100"), ("tr", "Transpose", "0"), ("iP", "Position", "0"), ("l", "Loop", "0"),
+        ("ls", "Loop Start", "0.000000"), ("le", "Loop End", "1.000000")))
+    fixed = _fixed(4000, "TapeDeck 1", f'          <view mode="0" visible="false"/>\n{params}          {deck}')
+    fixed += _fixed(5000, "Tuner", f'          <parameter id="ref" name="Ref Pitch" value="440" mark="{mark}"/>')
+    fixed += _fixed(6000, "Preset Volume", f'          <parameter id="vol" name="Volume" value="0.5" mark="{mark}"/>')
+    if not old:
+        fixed += _fixed(153000, "Macros", f'          <parameter id="m1" name="Macro" value="0.1" mark="{mark}"/>')
+    parts = [_device(i, name, mark) for i, name in enumerate(devices, 1)] + ([_device(53000, "Loop Machine Pro", looper)] if looper else [])
+    rack = "\n".join(parts)
+    return (f'<gr-instrument-chunk time="Sat Oct 25 21:00:00 2026">\n  <gr-rack version="1">\n    <fix-components>\n{fixed}'
+            f"    </fix-components>\n    <non-fix-components>\n{rack}\n    </non-fix-components>\n  </gr-rack>\n"
+            f'  <realtimecontroldb>\n    <control mark="{mark}"/>\n  </realtimecontroldb>\n</gr-instrument-chunk>')
+
+
+def state_tle(preset: dict = RIFF, rack: str | None = None, leftover: bytes = b"") -> bytes:
+    """O LastEditBuffer.tle completo: cabeçalho de 60 bytes, os blocos e zeros até 8192."""
+    text = (XML_DECL + (rack or full_rack("estado", ["Van 51"], looper="da pessoa"))).encode("utf-8")
+    screen = (f'<user_state>\n  <current_result value="{escape(preset["uri"])}" />\n'
+              f'  <last_loaded_preset value="{escape(preset["uri"])}" />\n</user_state>')
+    blocks = [(b"dnss", b"\x02\0\0\0"),
+              (b"ofni", (XML_DECL + soundinfo_xml(preset["name"], preset["author"], preset["bank"], preset["tags"])).encode("utf-8")),
+              (b"tsrp", b" LMX" + struct.pack("<II", 1, len(text)) + text),
+              (b"siug", (XML_DECL + screen).encode("utf-8")), (b"DNSS", b"\x02\0\0\0")]
+    out = bytearray(b"\x01" * 60)
+    for kind, raw in blocks:
+        packed = zlib.compress(raw, 9)
+        out += b"atad" + struct.pack("<I", 2) + kind + b"bilz" + struct.pack("<II", len(packed), len(raw)) + packed
+    out += leftover
+    return bytes(out) + b"\0" * (-len(out) % 8192)
+
+
+def full_preset(preset: dict = FUNK, rack: str | None = None) -> bytes:
+    """Um .ngrr com o rack completo, para montar um estado com ele."""
+    info = "<guitarrig7-database-info>" + soundinfo_xml(
+        preset["name"], preset["author"], preset["bank"], preset["tags"]) + "</guitarrig7-database-info>"
+    return (b"\0" * 12 + b"hsin" + b"\x01" * 24 + (XML_DECL + info).encode("utf-8") + b"\0\x02\0\0 LMX"
+            + (XML_DECL + (rack or full_rack("preset", preset["components"]))).encode("utf-8") + b"\0" * 8)

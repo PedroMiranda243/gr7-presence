@@ -3,7 +3,8 @@
 Vem desligado (`repertoire`, no config.json). Ligado, a sessão guarda o tempo de cada faixa aberta, pelo nome
 (`stats.py`), e aqui ficam as músicas, em `dados\\repertorio.json`: o nome que a pessoa deu, a situação, as
 faixas e os presets ligados a ela e uma anotação. O tempo de uma música é refeito a cada leitura, a partir das
-sessões, então juntar ou soltar uma faixa leva o tempo dela junto.
+sessões, então juntar ou soltar uma faixa leva o tempo dela junto. Cada música pode ter também um palco: o preset,
+o arquivo ou o vídeo e os ajustes que o `stage.py` põe no Guitar Rig.
 
 Os nomes das músicas e das faixas são da pessoa: ficam em `dados\\` e nunca vão para o log.
 """
@@ -29,7 +30,25 @@ LEARNING, READY = "learning", "ready"
 STATUSES = (LEARNING, READY)
 SUGGEST_SECONDS = 5 * 60      # com isso, uma faixa aberta vira sugestão
 RETRY_SECONDS = 60.0
-NAME_MAX, NOTE_MAX = 80, 280
+NAME_MAX, NOTE_MAX, LINK_MAX = 80, 280, 500
+REPEAT_ALL, REPEAT_PART = "all", "part"
+SPEEDS, PITCHES = (50, 150), (-12, 12)      # os limites do Tape Deck
+
+
+@dataclass(frozen=True)
+class Setup:
+    """O palco de uma música: o que carregar no Guitar Rig para tocá-la. A faixa é um arquivo ou um vídeo."""
+    preset: str = ""
+    file: str = ""                    # o caminho inteiro do áudio
+    video: str = ""
+    speed: int = 100                  # em %
+    pitch: int = 0                    # em semitons
+    repeat: str = ""                  # "", REPEAT_ALL ou REPEAT_PART
+    start: float = 0.0                # o trecho que repete, em segundos
+    end: float = 0.0
+
+    def __bool__(self) -> bool:
+        return bool(self.preset or self.file or self.video)
 
 
 @dataclass(frozen=True)
@@ -41,6 +60,7 @@ class Song:
     presets: tuple[str, ...] = ()
     note: str = ""
     added: float = 0.0
+    stage: Setup = Setup()
 
 
 def new_song(name: str = "", tracks: Iterable[str] = (), now: float | None = None) -> Song:
@@ -51,6 +71,22 @@ def _names(value) -> tuple[str, ...]:
     return tuple(dict.fromkeys(v for v in value if isinstance(v, str) and v)) if isinstance(value, (list, tuple)) else ()
 
 
+def clean_setup(raw) -> Setup:
+    """O palco como o programa grava; o que veio com o tipo errado ou fora dos limites volta ao normal."""
+    if not isinstance(raw, dict):
+        return Setup()
+    text = lambda key: raw[key] if isinstance(raw.get(key), str) else ""
+
+    def number(key: str, low: float, high: float, usual: float) -> float:
+        value = raw.get(key)
+        good = isinstance(value, (int, float)) and not isinstance(value, bool) and low <= value <= high
+        return value if good else usual
+    video = text("video") if text("video").startswith(("https://", "http://")) and not text("file") else ""
+    return Setup(text("preset"), text("file"), video, int(number("speed", *SPEEDS, 100)), int(number("pitch", *PITCHES, 0)),
+                 raw.get("repeat") if raw.get("repeat") in (REPEAT_ALL, REPEAT_PART) else "",
+                 float(number("start", 0, 86400, 0)), float(number("end", 0, 86400, 0)))
+
+
 def clean_song(raw) -> Song | None:
     """A música como o programa grava, sem o que veio com o tipo errado; None se não dá para aproveitar."""
     if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not raw["id"]:
@@ -59,7 +95,8 @@ def clean_song(raw) -> Song | None:
     added = raw.get("added")
     return Song(raw["id"], text("name"), raw.get("status") if raw.get("status") in STATUSES else LEARNING,
                 _names(raw.get("tracks")), _names(raw.get("presets")), text("note"),
-                float(added) if isinstance(added, (int, float)) and not isinstance(added, bool) else 0.0)
+                float(added) if isinstance(added, (int, float)) and not isinstance(added, bool) else 0.0,
+                clean_setup(raw.get("stage")))
 
 
 class Repertoire:

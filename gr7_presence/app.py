@@ -23,6 +23,7 @@ from .live import LivePresetReader, loaded_tracks
 from .preset_library import PresetLibrary
 from .presence import build_activity, build_cards
 from .repertoire import Repertoire
+from .stage import FAILED, Stage, Status, status_text
 from .stats import Stats
 from .updates import Release, UpdateChecker
 
@@ -54,6 +55,8 @@ class PresenceApp:
         self.reader = reader or PresetReader()
         self.library = library or PresetLibrary()
         self.live = LivePresetReader(self.library)
+        self.stage = Stage(self.library, stats.path.with_name("guitar-rig"))     # as cópias do estado do Guitar Rig
+        self.stage.on_end = self._stage_ended
         self.assets = AssetResolver(config["client_id"])
         self.t = Translator(config["language"])
         self.detector = Detector(config["detect_plugin_hosts"])
@@ -166,10 +169,11 @@ class PresenceApp:
             self._connect()
             return
 
+        seen = time.time()
         preset, tracks, rack_state = self._current_state(target)
-        names, song = self._playing_songs(preset, tracks, rack_state)
+        names, song = self._playing_songs(target, preset, tracks, rack_state, seen)
         if rack_state or not preset:   # rack vazio/montado na hora: não conta tempo para o preset antigo
-            self.stats.tick(None, None, backing=bool(tracks), tracks=names)
+            self.stats.tick(None, None, backing=bool(tracks), tracks=names, song=song)
         else:
             self.stats.tick(preset.name, preset.amp, own=preset.is_factory is False, genres=tuple(preset.genres),
                             source=preset.input_source, backing=bool(tracks), tracks=names, song=song)
@@ -198,15 +202,22 @@ class PresenceApp:
         if self.config["check_updates"] and self.updates.due():
             self.updates.check_in_background(self._update_found)
 
-    def _playing_songs(self, preset: PresetInfo | None, tracks: list[str],
-                       rack_state: str | None) -> tuple[tuple[str, ...], str | None]:
-        """Com o repertório ligado, as faixas abertas, pelo nome, e a música que conta pelo preset quando não há
-        faixa nenhuma. Desligado, nada: nem o nome da faixa sai daqui."""
+    def _playing_songs(self, target: Target, preset: PresetInfo | None, tracks: list[str], rack_state: str | None,
+                       seen: float) -> tuple[tuple[str, ...], str | None]:
+        """Com o repertório ligado, as faixas abertas, pelo nome, e a música que conta quando não há faixa nenhuma: a que o
+        palco pronto deixou, ou a do preset. Desligado, nada: nem o nome da faixa sai daqui."""
         if not self.config["repertoire"]:
             return (), None
-        if tracks or rack_state or not preset:
-            return tuple(tracks), None
-        return (), self.repertoire.song_for_preset(preset.name)
+        name = preset.name if preset and not rack_state else None
+        tracks, song = self.stage.playing(target, name, tracks, self.repertoire.song_for_preset(name), seen)
+        return tuple(tracks), None if tracks else song
+
+    def _stage_ended(self, status: Status) -> None:
+        """O palco terminou com o Guitar Rig na frente: se falhou ou falta ajustar algo, só um aviso chega à pessoa."""
+        song = next((s for s in self.repertoire.songs() if s.id == status.song), None)
+        if self.on_note and song and (status.state == FAILED or status.left):
+            title = self.t("stage_failed_title" if status.state == FAILED else "stage_done")
+            self.on_note(title, status_text(status, song.stage, self.t))
 
     def has_songs(self) -> bool:
         """Se o repertório guardou algo: ao desligar, a janela pergunta o que fazer com isso."""
@@ -216,6 +227,7 @@ class PresenceApp:
         """Apaga as músicas e os nomes das faixas (a pessoa desligou o repertório e escolheu apagar)."""
         self.stats.forget_songs()
         self.repertoire.clear()
+        self.stage.forget()
         log.info("Repertório apagado")
 
     def _check_backup(self) -> None:

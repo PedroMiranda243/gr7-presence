@@ -1,19 +1,20 @@
 import copy
 import tempfile
+import time
 import tkinter as tk
 import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from PIL import ImageColor
+from PIL import Image, ImageColor
 
 from gr7_presence.app import PresenceApp
 from gr7_presence.config import DEFAULTS
 from gr7_presence.gr7_state import PresetReader
 from gr7_presence.i18n import Translator
-from gr7_presence import ui_kit as K
-from gr7_presence.main_window import ITEM_H, MainWindow, render_menu, render_rail
+from gr7_presence import main_window, ui_kit as K
+from gr7_presence.main_window import ITEM_H, MainWindow, open_geometry, render_menu, render_rail, screen_room
 from gr7_presence.preset_library import PresetLibrary
 from gr7_presence.stats import Stats
 from gr7_presence.stats_page import StatsPage
@@ -62,6 +63,27 @@ class RailTest(unittest.TestCase):
             render_rail(640, 1.0, [stats, ach], "stats", None, None, t)
 
 
+class OpenSizeTest(unittest.TestCase):
+    """O tamanho com que a janela abre: o padrão ou, numa tela pequena, o que cabe sem ir para baixo da barra de tarefas."""
+
+    def test_fits_the_screen(self):
+        for room, expected in (((0, 0, 1904, 993), "960x730"), (None, "960x730"), ((0, 0, 960, 730), "960x730"),
+                               ((0, 0, 1350, 689), "960x689+195+0"),        # notebook de 1366 x 768
+                               ((0, 48, 900, 1200), "900x730+0+48"),        # barra de tarefas no alto
+                               ((0, 0, 700, 400), "860x560+0+0"),           # menor que o mínimo: fica o mínimo
+                               ((-1920, 0, 1000, 600), "960x600+-1900+0")):
+            self.assertEqual(open_geometry((960, 730), (860, 560), room), expected)
+
+    def test_room_is_inside_the_screen(self):
+        x, y, w, h = screen_room()
+        self.assertTrue(w > 300 and h > 200, (x, y, w, h))
+        with mock.patch.object(main_window.ctypes, "windll", create=True) as windll:
+            windll.user32.SystemParametersInfoW.return_value = 0
+            self.assertIsNone(screen_room())
+            windll.user32.SystemParametersInfoW.side_effect = OSError
+            self.assertIsNone(screen_room())
+
+
 class MainWindowTest(unittest.TestCase):
     def setUp(self):
         self.root = tk.Tk()
@@ -82,7 +104,7 @@ class MainWindowTest(unittest.TestCase):
         self.assertEqual([r.key for r in win._page.regions], ["days", "weeks", "all", "see_all"])
         page.set_period("all")                    # o clique redesenha a página
         self.assertEqual(win._page.regions[2].key, "all")
-        win._rail_click(mock.Mock(x=40 * win.scale, y=(640 - 14 - 20) * win.scale))
+        win._rail_click(mock.Mock(x=40 * win.scale, y=win.rail.winfo_height() - (14 + 20) * win.scale))
         self.assertEqual(updates, [1])
         win.close()
         self.assertFalse(win.alive)
@@ -225,6 +247,209 @@ class KeyboardTest(unittest.TestCase):
         self.assertEqual(win._kb, ("page", "days"))
         win._view_press(mock.Mock(x=-100, y=-100))   # o mouse tira o contorno
         self.assertFalse(win.view.find_withtag("kbring"))
+
+
+class ScrollTest(unittest.TestCase):
+    """A rodinha rola a página que não cabe na janela, e só ela."""
+
+    def setUp(self):
+        self.height = 300
+        image = lambda w: Image.new("RGB", (round(w), self.height), K.BG)
+        self.page = types.SimpleNamespace(key="p", icon="note", label_key="nav_stats", focused=None,
+                                          render=lambda w, s, t: K.Rendered(image(w * s), self.height / s, []))
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        self.win = MainWindow(root, [self.page], lambda: Translator("pt"), lambda: None)
+        self.addCleanup(lambda: self.win.alive and self.win.close())
+        root.update()
+        self.win.render_page()
+
+    def wheel(self, clicks: int) -> float:
+        """Gira a rodinha (positivo = para cima) e devolve quanto a página rolou."""
+        for _ in range(abs(clicks)):
+            self.win._wheel(mock.Mock(delta=120 if clicks > 0 else -120))
+        return self.win.view.canvasy(0)
+
+    def test_page_that_fits_stays_in_place(self):
+        for clicks in (5, -5, 20):
+            self.assertEqual(self.wheel(clicks), 0)
+        self.assertEqual(self.win.view.itemcget(self.win._thumb_item, "state"), "hidden")
+
+    def test_long_page_stops_at_both_ends(self):
+        self.height = 2000
+        self.win.render_page()
+        self.assertGreater(self.wheel(-3), 0)
+        self.assertEqual(self.wheel(-99), 2000 - self.win.view.winfo_height())
+        self.assertEqual(self.wheel(99), 0)
+
+    def test_page_that_shrinks_comes_back_to_the_top(self):
+        self.height = 2000
+        self.win.render_page()
+        self.wheel(-99)
+        self.height = 300                                         # apagou a última música, mudou o filtro…
+        self.win.render_page()
+        self.assertEqual(self.win.view.canvasy(0), 0)
+        self.assertEqual(self.wheel(5), 0)
+
+
+class SheetTest(unittest.TestCase):
+    """O painel que desliza por cima da página (a anotação de uma música), com uma página de mentira."""
+
+    def setUp(self):
+        self.height, self.sheet_y, self.open, self.did = 1500, 140, None, mock.Mock()
+        self.page = self.make("p")
+        root = tk.Tk()
+        root.withdraw()
+        self.addCleanup(root.destroy)
+        self.root = root
+        self.win = MainWindow(root, [self.page, self.make("outra")], lambda: Translator("pt"), lambda: None)
+        self.addCleanup(lambda: self.win.alive and self.win.close())
+        root.update()
+        still = mock.patch("gr7_presence.main_window.animations_on", return_value=False)
+        self.animated = still.start()
+        self.addCleanup(still.stop)
+        self.win.render_page()
+
+    def make(self, key: str):
+        page = types.SimpleNamespace(key=key, icon="note", label_key="nav_stats", focused=None)
+        page.render = self.draw if key == "p" else lambda w, s, t: K.Rendered(Image.new("RGB", (round(w * s), 400), K.BG), 400, [])
+        return page
+
+    def draw(self, w, s, _t):
+        top = self.sheet_y - 40
+        regions = [K.Region(300, top, 346, top + 24, lambda: self.set_open("a"), "note:a", toggle=True),
+                   K.Region(400, top, 446, top + 24, lambda: self.set_open("b"), "note:b", toggle=True),
+                   K.Region(100, self.sheet_y + 30, 200, self.sheet_y + 60, self.did, "behind"),
+                   K.Region(100, self.sheet_y + 150, 200, self.sheet_y + 180, self.did, "below")]
+        body = Image.new("RGB", (round(300 * s), round(100 * s)), "#FF00FF")
+        sheet = K.Sheet(f"note:{self.open}", 60, self.sheet_y, 300, 100, body, lambda: self.set_open(None)) if self.open else None
+        return K.Rendered(Image.new("RGB", (round(w * s), round(self.height * s)), K.BG), self.height, regions, [], sheet)
+
+    def set_open(self, which):
+        self.open = None if which == self.open else which
+        self.win.render_page()
+
+    def press(self, x: float, y: float, again: bool = False):
+        """Clica num ponto da página; sem `again`, bem depois do clique anterior."""
+        if not again:
+            self.win._last_press = (None, 0.0, 0, 0)
+        view, s = self.win.view, self.win.scale
+        self.win._view_press(mock.Mock(x=round(x * s - view.canvasx(0)), y=round(y * s - view.canvasy(0))))
+
+    def icon(self, which="a", again=False):
+        self.press(320 if which == "a" else 420, self.sheet_y - 30, again)
+
+    def shown(self) -> bool:
+        return self.win.view.itemcget(self.win._sheet_item, "state") == "normal"
+
+    def test_opens_and_closes_with_the_icon(self):
+        self.assertFalse(self.shown())
+        self.icon()
+        self.assertTrue(self.shown())
+        self.assertEqual((self.win._sheet.key, self.win._sheet_part), ("note:a", 1.0))
+        self.icon()
+        self.assertFalse(self.shown())
+        self.assertIsNone(self.win._sheet)
+
+    def test_double_click_does_not_close_what_it_opened(self):
+        self.icon()
+        self.icon(again=True)
+        self.assertEqual(self.open, "a")
+        self.icon()
+        self.icon(again=True)                                    # nem abre de novo o que fechou
+        self.assertIsNone(self.open)
+
+    def test_click_on_it_reaches_nothing(self):
+        self.icon()
+        self.press(150, self.sheet_y + 45)
+        self.did.assert_not_called()
+        self.assertEqual(self.open, "a")
+        self.win._view_motion(mock.Mock(x=round(150 * self.win.scale), y=round((self.sheet_y + 45) * self.win.scale)))
+        self.assertEqual(str(self.win.view.cget("cursor")), "")
+
+    def test_click_outside_closes_and_still_counts(self):
+        """Os botões do cartão continuam à vista embaixo do painel: um clique neles vale, sem precisar de dois."""
+        self.icon()
+        self.press(150, self.sheet_y + 160)
+        self.did.assert_called_once_with()
+        self.assertIsNone(self.open)
+        self.icon()
+        self.press(700, 20)                                      # no vazio, só fecha
+        self.assertIsNone(self.open)
+
+    def test_another_icon_opens_its_own(self):
+        self.icon()
+        self.icon("b")
+        self.assertEqual((self.open, self.win._sheet.key), ("b", "note:b"))
+
+    def test_keyboard(self):
+        self.win._focus_target(("page", "note:a"))
+        self.win._activate()
+        self.assertEqual(self.open, "a")
+        self.win._focus_target(("page", "note:a"))
+        self.assertEqual(self.open, "a")
+        self.win._focus_target(("page", "behind"))               # o Tab foi para um botão que o painel cobre
+        self.assertIsNone(self.open)
+        self.icon()
+        self.assertTrue(self.win.win.bind("<Escape>"))
+        self.win._leave_sheet()                                  # o que o Esc faz
+        self.assertIsNone(self.open)
+
+    def test_another_page_takes_it_away(self):
+        self.icon()
+        self.win.show("outra")
+        self.assertIsNone(self.open)
+        self.assertFalse(self.shown())
+        self.win.show("p")
+        self.assertFalse(self.shown())
+        self.icon()
+        self.win._rail_click(mock.Mock(x=5, y=400))              # clique no vazio da barra lateral
+        self.assertIsNone(self.open)
+
+    def test_opens_whole_at_the_end_of_the_window(self):
+        view, s = self.win.view, self.win.scale
+        self.sheet_y = view.winfo_height() / s - 10               # o botão aparece, o painel não caberia
+        self.win.render_page()
+        self.icon()
+        top = view.canvasy(0) / s
+        self.assertGreater(top, 0)
+        self.assertLessEqual(self.sheet_y + 100, top + view.winfo_height() / s)
+        self.assertLessEqual(top, self.sheet_y - 40)
+
+    def test_slides(self):
+        self.animated.return_value = True
+        self.icon()
+        first = self.win._sheet_part
+        self.assertLess(first, 0.5)
+        seen = [first]
+        end = time.time() + 3
+        while self.win._sheet_part < 1 and time.time() < end:
+            self.root.update()
+            seen.append(self.win._sheet_part)
+        self.assertEqual(self.win._sheet_part, 1.0)
+        self.assertEqual(seen, sorted(seen))
+        self.win.render_page()                                    # a página se refaz a cada 10 s: não desliza de novo
+        self.assertEqual(self.win._sheet_part, 1.0)
+        self.icon()
+        self.assertTrue(self.shown())                             # ainda fechando
+        self.icon("b")                                            # outro abre no meio do caminho
+        end = time.time() + 3
+        while self.win._sheet_part < 1 and time.time() < end:
+            self.root.update()
+        self.assertEqual((self.win._sheet.key, self.win._sheet_part, self.shown()), ("note:b", 1.0, True))
+        self.height = 100                                         # a página encolheu com ele fechando
+        self.icon("b")
+        end = time.time() + 3
+        while self.win._sheet and time.time() < end:
+            self.root.update()
+        self.assertFalse(self.shown())
+
+    def test_closing_the_window_while_it_slides(self):
+        self.animated.return_value = True
+        self.icon()
+        self.win.close()
+        self.root.update()
 
 
 if __name__ == "__main__":

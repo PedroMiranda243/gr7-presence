@@ -70,6 +70,7 @@ A cada 5 segundos, o `app.tick()`:
 | pystray | Ícone e menu da bandeja (`run_detached`) | Tem o próprio laço de mensagens do Windows |
 | `presence` | O loop do `app` | Captura, OCR e Discord não podem travar a interface |
 | `updates` | Uma consulta ao GitHub, e termina | Rede lenta não pode atrasar o loop |
+| `palco` | Abre ou muda o Guitar Rig para uma música, e termina | São vários segundos esperando a tela dele |
 | `copias` | Leva as cópias de segurança para a segunda pasta, e termina | Um disco de rede ou o OneDrive podem demorar |
 | `download` | Baixa e confere o zip depois do "Atualizar agora" | A janela continua respondendo durante o download |
 
@@ -111,7 +112,9 @@ do Windows, e por isso o desenho fica nítido em qualquer escala.
 
 O que não dá para desenhar fica com o Tkinter: os campos de texto são `tk.Entry` postos por cima do
 desenho do campo (a página devolve onde ficam), a lista de opções é uma janelinha sem borda, e o
-controle deslizante usa o arrastar do mouse. A página de Ajustes tem ainda um painel fixo à direita (a
+controle deslizante usa o arrastar do mouse. O painel da anotação de uma música vem pronto da página
+(`Rendered.sheet`); a janela só o desliza por cima, redesenhando a cada quadro o pedaço da página que fica
+atrás dele (`ui_kit.sheet_frame`), sem refazer a página. A página de Ajustes tem ainda um painel fixo à direita (a
 prévia), que não rola junto com o formulário.
 
 As opções mudadas na janela são gravadas com `Config.update`, que avisa o loop para reaplicar tudo na
@@ -121,6 +124,26 @@ O Painel só lê o que o loop guardou na última volta, sem perguntar nada ao Gu
 `app.last_state` (preset, alvo, faixas, estado do rack), `app.showing` (a atividade que está no perfil,
 a posição no rodízio e quando foi enviada), `app.screen` (lendo, minimizada ou sem OCR) e
 `app.discord_connected`. Ele se redesenha a cada segundo, para o tempo do cartão andar.
+
+## O palco pronto
+
+O botão "Deixar palco pronto" do Repertório chama o `Stage.prepare(música)`, que roda numa thread própria, uma música por vez.
+O caminho depende do Guitar Rig:
+
+- **Fechado:** o `gr7_edit.build_state` monta um `LastEditBuffer.tle` com o preset, a faixa e os ajustes a partir do que está
+  no disco. O `stage.py` guarda o original em `dados\guitar-rig\`, troca o arquivo de uma vez e abre o Guitar Rig. Se o arquivo
+  não tem a forma conhecida, ele fica como está, e a troca é feita na janela depois de abrir. Se o Guitar Rig fechar logo em
+  seguida, o original volta.
+- **Aberto:** o `GuitarRigWindow` faz na janela o que a pessoa faria: procura o preset na lista e dá dois cliques, abre a faixa
+  pela janela de escolher arquivo do Tape Deck. Cada passo é conferido (o nome na tela, os arquivos que o processo abriu)
+  antes do seguinte. Velocidade, tom e trecho ficam para a pessoa.
+- **Vídeo:** abre no navegador, por último.
+
+A página lê o `Stage.status` enquanto ele roda, e o recado aparece no cartão da música e no palco do alto. No fim, se falhou ou falta ajustar algo, o `app` manda um aviso do Windows,
+porque o Guitar Rig está na frente da janela.
+
+Sem faixa no Tape Deck, nada na tela diz que música é. O `Stage.playing` guarda a que o programa deixou pronta, e o tempo é dela
+até a pessoa abrir uma faixa nova, carregar o preset de outra música ou fechar o Guitar Rig.
 
 ## Arquivos de dados
 
@@ -134,7 +157,8 @@ para ler nunca é regravado:
 | `stats.json` | Sessões de prática, com o tempo por dia do relógio (o dia de prática é calculado ao ler, em `practice_days`) e a anotação da pessoa (`note`), se houver; um arquivo ilegível é guardado como `stats.corrompido-<horário>.json` |
 | `live_state.json` | Último preset lido na tela, para sobreviver a um reinício com o Guitar Rig minimizado |
 | `copias\` | As cópias de segurança (`gr7-copia-<data>-<hora>.zip`, com `stats.json`, `conquistas.json`, `repertorio.json` e `config.json`): as 14 últimas e uma por mês, por 12 meses |
-| `repertorio.json` | As músicas (nome, situação, faixas, presets ligados, anotação) e as faixas ignoradas. O tempo não fica aqui: ele vem das sessões do `stats.json`. Só existe para quem usou o repertório |
+| `guitar-rig\` | As 5 últimas cópias do `LastEditBuffer.tle`, feitas antes de o palco pronto trocá-lo |
+| `repertorio.json` | As músicas (nome, situação, faixas, presets ligados, anotação, palco) e as faixas ignoradas. O tempo não fica aqui: ele vem das sessões do `stats.json`. Só existe para quem usou o repertório |
 | `avisos.json` | A última semana resumida e o último dia do lembrete da meta, para reiniciar não repetir um aviso |
 | `conquistas.json` | As marcas de conquista já destravadas (com o dia em que saíram), as ainda não vistas e o cartão de 24 h do Discord; um arquivo ilegível vira `conquistas.corrompido-<horário>.json` e o registro recomeça em silêncio |
 | `gr7_presence.log` | Log rotativo (512 KB, 3 arquivos) |

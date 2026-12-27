@@ -177,7 +177,7 @@ class StatsPageTest(unittest.TestCase):
         page, r = self.render(make_stats(self))
         changed = []
         page.on_change = lambda: changed.append(page.period)
-        self.assertEqual([reg.key for reg in r.regions if not reg.key.startswith("pen:")],
+        self.assertEqual([reg.key for reg in r.regions if not reg.key.startswith("write:")],
                          ["days", "weeks", "all", "see_all"])
         r.regions[1].action()
         self.assertEqual((page.period, changed), ("weeks", ["weeks"]))
@@ -242,10 +242,10 @@ class NoteTest(unittest.TestCase):
         self.render().fields[0].on_change(text)
 
     def test_write_and_save(self):
-        self.assertEqual([r.key for r in self.render().regions if r.key.startswith("pen:")],
-                         [f"pen:{s}" for s in self.starts[:5]])
+        self.assertEqual([r.key for r in self.render().regions if r.key.startswith("write:")],
+                         [f"write:{s}" for s in self.starts[:5]])
         before = self.render().height
-        self.click(f"pen:{self.starts[1]}")
+        self.click(f"write:{self.starts[1]}")
         self.write("  Solo a 80 %  ")
         self.assertIsNone(self.note(1))                    # espera a pessoa parar de digitar
         self.click("note_save")
@@ -253,30 +253,29 @@ class NoteTest(unittest.TestCase):
         self.assertEqual(self.render().fields, [])
         self.assertGreater(self.render().height, before)   # a anotação aparece embaixo do preset
 
-    def test_enter_pencil_and_another_session_save_too(self):
-        self.click(f"pen:{self.starts[0]}")
+    def test_enter_and_another_session_save_too(self):
+        self.click(f"write:{self.starts[0]}")
         self.write("Uma")
         self.render().fields[0].on_enter()
-        self.click(f"pen:{self.starts[1]}")
+        self.click(f"write:{self.starts[1]}")
         self.write("Duas")
-        self.click(f"pen:{self.starts[1]}")
-        self.assertIsNone(self.page.noting)
-        self.click(f"pen:{self.starts[2]}")
+        self.assertNotIn(f"write:{self.starts[1]}", [r.key for r in self.render().regions])     # quem fecha é o "Guardar"
+        self.click(f"write:{self.starts[2]}")
         self.write("Três")
-        self.click(f"pen:{self.starts[3]}")
+        self.click(f"write:{self.starts[3]}")
         self.assertEqual([self.note(i) for i in range(4)], ["Uma", "Duas", "Três", None])
         self.assertEqual(self.render().fields[0].value, "")
 
     def test_leaving_keeps_the_text(self):
         for i, leave in enumerate((lambda: self.page.focus_field(None), self.page.flush, self.page.on_show)):
-            self.click(f"pen:{self.starts[i]}")
+            self.click(f"write:{self.starts[i]}")
             self.write("Texto")
             leave()
             self.assertEqual(self.note(i), "Texto")
 
     def test_erase(self):
         self.stats.set_note(self.starts[0], "Velha")
-        self.click(f"pen:{self.starts[0]}")
+        self.click(f"write:{self.starts[0]}")
         self.assertEqual(self.render().fields[0].value, "Velha")
         self.write(" ")
         self.click("note_save")
@@ -288,7 +287,7 @@ class NoteTest(unittest.TestCase):
         self.stats.start(start, "standalone")
         self.stats._tick_at = start
         self.stats.tick("Riff", "Plex", start + 5)
-        self.click(f"pen:{start}")
+        self.click(f"write:{start}")
         self.write("Começo limpo")
         self.click("note_save")
         self.stats.tick("Riff", "Plex", start + 10)
@@ -339,7 +338,7 @@ class TopSongsTest(unittest.TestCase):
 
 
 class NoteInTheWindowTest(unittest.TestCase):
-    def test_pencil_puts_the_cursor_and_closing_saves(self):
+    def test_button_puts_the_cursor_and_closing_saves(self):
         root = tk.Tk()
         root.withdraw()
         self.addCleanup(root.destroy)
@@ -350,9 +349,10 @@ class NoteInTheWindowTest(unittest.TestCase):
         root.update()
         win.render_page()
         start = stats.sessions[0]["start"]
-        page._toggle_note(start)
+        page._open_note(start)
         root.update()
-        self.assertEqual(page.focused, f"note:{start}")
+        # não olha `page.focused`: o Windows só avisa o foco se a janela estiver na frente das outras
+        self.assertEqual(str(win.win.focus_lastfor()), str(win._entries[f"note:{start}"].widget))
         self.assertGreater(win.view.canvasy(0), 0)         # rolou até o campo, no fim da página
         win._entries[f"note:{start}"].widget.insert(0, "Escrita na janela")
         root.update()
