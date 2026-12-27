@@ -15,7 +15,7 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
   minutos aberta, a faixa aparece para você adicionar ou ignorar.
   - Cada música é um cartão, com o tempo de prática, a situação (aprendendo ou pronta), o preset e a backing track dela. Os
     botões **Editar** e **Apagar** ficam no próprio cartão. Dá para guardar também uma anotação: o cartão ganha um
-    ícone, e um clique nele abre o texto ali mesmo.
+    ícone, e um clique nele abre o texto ali mesmo. Com uma música em edição, clicar na aba **Repertório** fecha e guarda.
   - Duas versões da mesma faixa (a normal e a mais lenta, por exemplo) podem ser uma música só.
   - Toca sem faixa? Crie a música em **Nova música** e ligue um preset: sem faixa aberta, o tempo com ele conta para ela.
   - O tempo é com a faixa **aberta**: o programa não sabe se ela está tocando. E só conta a partir do dia em que você ligar.

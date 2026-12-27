@@ -7,7 +7,8 @@ os campos de texto (tk.Entry por cima do desenho), as listas de opções, a atua
 
 Uma página tem `key`, `icon`, `label_key` e `render(largura, escala, t)`. Opcionalmente, `side_width` e
 `render_side(...)` para um painel fixo à direita (a prévia dos Ajustes), `focus_field(chave)`,
-`end_drag()` e `on_show()`, chamado quando a página aparece (a Conquistas marca as novas como vistas).
+`end_drag()`, `on_show()`, chamado quando a página aparece (a Conquistas marca as novas como vistas), e
+`go_home()`, chamado no clique na aba da página que já está aberta (o Repertório fecha o quadro da música).
 A janela dá à página `on_change` (pede para redesenhar) e `host` (esta janela).
 """
 from __future__ import annotations
@@ -231,6 +232,7 @@ class MainWindow:
         self._thumb_h = 0
         self._jobs: dict[str, str] = {}
         self._kb: tuple[str, str] | None = None   # controle com o foco do teclado: (área, chave)
+        self._shown_at = 0.0                      # quando a página de agora apareceu
         self._last_press: tuple[str | None, float, int, int] = (None, 0.0, 0, 0)     # o último clique: em quê, quando e onde
         for p in pages:
             p.on_change = self.request_render
@@ -305,6 +307,7 @@ class MainWindow:
             self.view.focus_set()
             self._kb = None
             self.current = page
+            self._shown_at = time.monotonic()
             self.view.yview_moveto(0)
             self._layout_side()
             self.win.update_idletasks()   # sem o painel da direita, a página é mais larga: desenha já no tamanho certo
@@ -761,8 +764,18 @@ class MainWindow:
         if region.key == "update" and "update" not in self.by_key:
             if self.on_update:
                 self.on_update()
+        elif region.key == self.current and hasattr(self.page, "go_home"):
+            if time.monotonic() - self._shown_at > DOUBLE_CLICK:        # senão, é o segundo clique de quem acabou de chegar
+                self._go_home()
         else:
             self.show(region.key)
+
+    def _go_home(self) -> None:
+        """Clique na aba que já está aberta: a página volta ao começo, como para quem acaba de chegar nela."""
+        self.view.focus_set()
+        self.page.go_home()
+        self.view.yview_moveto(0)
+        self.render_page()
 
     # ---- teclado ------------------------------------------------------------------------------
     def _targets(self) -> list[tuple[str, str]]:

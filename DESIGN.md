@@ -546,7 +546,8 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
 - **Trilho:** Painel, Estatísticas, Repertório, Conquistas e Ajustes; ícone de traço de 20 px sobre rótulo 10,5/600. Página atual: fundo rail-on, ícone âmbar,
   rótulo text. Mouse por cima: fundo field. Fora: icon-off. A versão nova fica embaixo, em âmbar, com
   um ponto laranja. O mesmo ponto (3,5 de raio, no canto de cima do item) marca a Conquistas com
-  conquista não vista, a não ser que ela seja a página aberta.
+  conquista não vista, a não ser que ela seja a página aberta. Com uma música em edição, clicar na aba do Repertório (já aberta) fecha
+  o quadro, guarda o que foi escrito e volta ao começo da página.
 - **Teclado:** Tab e Shift+Tab percorrem trilho, página (de cima para baixo) e painel da direita; Enter
   ou espaço acionam; setas mexem no deslizante; na lista de opções, setas escolhem, Enter confirma, Esc
   fecha. O controle com foco ganha um contorno âmbar de 2 px (no mínimo 2 px de tela), 3 px para fora,

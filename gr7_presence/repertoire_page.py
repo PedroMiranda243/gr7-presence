@@ -173,6 +173,10 @@ class RepertoirePage:
     def on_show(self) -> None:
         self.focused = self.note_open = None
 
+    def go_home(self) -> None:
+        """Clique na aba do Repertório com ele já aberto: o quadro da música fecha, com o que foi escrito guardado."""
+        self._close_song()
+
     def _show_note(self, song_id: str | None) -> None:
         """O ícone de anotação do cartão: abre o painel com ela, ou fecha (None)."""
         if song_id and self.open_id:        # os campos do quadro ficam por cima de qualquer desenho, até do painel

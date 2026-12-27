@@ -673,6 +673,40 @@ class WindowTest(Page):
         press(*same)
         self.assertEqual(did.call_count, 3)
 
+    def test_click_on_the_tab_closes_the_form(self):
+        """Com um cartão em edição, o ícone do Repertório na barra lateral volta para os cartões, sem perder o que foi escrito."""
+        for i in range(12):
+            self.rep.put(Song(f"n{i}", f"Outra {i}"))
+        root, win = self.open_window()
+        win.render_rail()
+        tab = next(r for r in win._rail.regions if r.key == "repertoire")
+        click = lambda: win._rail_click(mock.Mock(x=round((tab.x0 + tab.x1) / 2 * win.scale), y=round((tab.y0 + tab.y1) / 2 * win.scale)))
+        self.page._open_song("a")
+        win.render_page()
+        self.page.type_in("name", "Estrada Nova")
+        win.view.yview_moveto(1)
+        click()
+        self.assertIsNone(self.page.open_id)
+        self.assertEqual(self.song("a").name, "Estrada Nova")
+        self.assertEqual(win.view.canvasy(0), 0)
+        self.assertFalse(win._entries)                            # os campos somem junto com o quadro
+        self.assertIn("edit:a", [r.key for r in win._page.regions])
+
+        self.page._ask_remove("a")                                # a pergunta de apagar também se desfaz, sem apagar
+        click()
+        self.assertIsNone(self.page._removing)
+        self.song("a")
+
+        before = len(self.rep.songs())
+        self.page._new_song()                                     # nova e em branco: não fica nada para trás
+        click()
+        self.assertEqual((self.page.open_id, len(self.rep.songs())), (None, before))
+
+        self.page._open_song("a")
+        win._shown_at = time.monotonic()                          # o segundo clique de quem chegou com um duplo clique
+        click()
+        self.assertEqual(self.page.open_id, "a")
+
     def test_the_form_opens_in_sight(self):
         """O cartão pode estar no fim da janela: o quadro dele, bem mais alto, abre onde dá para ver."""
         for i in range(12):
