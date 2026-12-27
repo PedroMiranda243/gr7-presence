@@ -19,6 +19,7 @@ import logging
 import time
 import tkinter as tk
 import tkinter.font as tkfont
+from ctypes import wintypes
 from typing import Callable
 
 from PIL import ImageTk
@@ -29,7 +30,7 @@ from .i18n import Translator
 
 log = logging.getLogger(__name__)
 
-SIZE = (960, 640)          # pixels lógicos, como nos exemplos aprovados
+SIZE = (960, 730)          # pixels lógicos: a largura dos exemplos e a altura de uma página inteira do Repertório, sem rolar
 MIN_SIZE = (860, 560)
 RAIL_W = 78
 ITEM_H = 10 + 20 + 6 + 10.5 + 8
@@ -61,6 +62,30 @@ def dark_title_bar(win: tk.Misc) -> None:
             dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(value), ctypes.sizeof(value))
     except (AttributeError, OSError, ValueError, tk.TclError) as exc:
         log.debug("Barra de título padrão: %s", exc)
+
+
+def screen_room() -> tuple[int, int, int, int] | None:
+    """Onde uma janela cabe na tela principal: x, y, e a largura e a altura de dentro dela, já sem a moldura e a barra de tarefas."""
+    area, frame = wintypes.RECT(), wintypes.RECT()
+    try:
+        user32 = ctypes.windll.user32
+        if not user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0):          # SPI_GETWORKAREA
+            return None
+        user32.AdjustWindowRectEx(ctypes.byref(frame), 0x00CF0000, False, 0)            # WS_OVERLAPPEDWINDOW
+    except (AttributeError, OSError):
+        return None
+    return (area.left, area.top, area.right - area.left - (frame.right - frame.left),
+            area.bottom - area.top - (frame.bottom - frame.top))
+
+
+def open_geometry(size: tuple[int, int], min_size: tuple[int, int], room: tuple[int, int, int, int] | None) -> str:
+    """O tamanho com que a janela abre. O Windows escolhe o lugar; só numa tela pequena (um notebook, ou a escala em 150 %) ela
+    encolhe até caber e vai para o alto: senão, o fim dela ficaria embaixo da barra de tarefas."""
+    w, h = size
+    if not room or (w <= room[2] and h <= room[3]):
+        return f"{w}x{h}"
+    w, h = max(min(w, room[2]), min_size[0]), max(min(h, room[3]), min_size[1])
+    return f"{w}x{h}+{room[0] + max(0, (room[2] - w) // 2)}+{room[1]}"
 
 
 def animations_on() -> bool:
@@ -243,8 +268,9 @@ class MainWindow:
         self.win.configure(bg=K.BG)
         # O programa é DPI aware: o desenho é feito em pixels de tela, na escala do Windows.
         self.scale = s = max(1.0, self.win.winfo_fpixels("1i") / 96)
-        self.win.geometry(f"{round(size[0] * s)}x{round(size[1] * s)}")
-        self.win.minsize(round(min_size[0] * s), round(min_size[1] * s))
+        size, min_size = ((round(w * s), round(h * s)) for w, h in (size, min_size))
+        self.win.geometry(open_geometry(size, min_size, screen_room()))
+        self.win.minsize(*min_size)
         self.win.protocol("WM_DELETE_WINDOW", self.close)   # o ícone vem do iconbitmap(default=) da bandeja
         families = set(tkfont.families(self.win))
         family = "Segoe UI Variable Text" if "Segoe UI Variable Text" in families else "Segoe UI"

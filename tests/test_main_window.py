@@ -13,8 +13,8 @@ from gr7_presence.app import PresenceApp
 from gr7_presence.config import DEFAULTS
 from gr7_presence.gr7_state import PresetReader
 from gr7_presence.i18n import Translator
-from gr7_presence import ui_kit as K
-from gr7_presence.main_window import ITEM_H, MainWindow, render_menu, render_rail
+from gr7_presence import main_window, ui_kit as K
+from gr7_presence.main_window import ITEM_H, MainWindow, open_geometry, render_menu, render_rail, screen_room
 from gr7_presence.preset_library import PresetLibrary
 from gr7_presence.stats import Stats
 from gr7_presence.stats_page import StatsPage
@@ -63,6 +63,27 @@ class RailTest(unittest.TestCase):
             render_rail(640, 1.0, [stats, ach], "stats", None, None, t)
 
 
+class OpenSizeTest(unittest.TestCase):
+    """O tamanho com que a janela abre: o padrão ou, numa tela pequena, o que cabe sem ir para baixo da barra de tarefas."""
+
+    def test_fits_the_screen(self):
+        for room, expected in (((0, 0, 1904, 993), "960x730"), (None, "960x730"), ((0, 0, 960, 730), "960x730"),
+                               ((0, 0, 1350, 689), "960x689+195+0"),        # notebook de 1366 x 768
+                               ((0, 48, 900, 1200), "900x730+0+48"),        # barra de tarefas no alto
+                               ((0, 0, 700, 400), "860x560+0+0"),           # menor que o mínimo: fica o mínimo
+                               ((-1920, 0, 1000, 600), "960x600+-1900+0")):
+            self.assertEqual(open_geometry((960, 730), (860, 560), room), expected)
+
+    def test_room_is_inside_the_screen(self):
+        x, y, w, h = screen_room()
+        self.assertTrue(w > 300 and h > 200, (x, y, w, h))
+        with mock.patch.object(main_window.ctypes, "windll", create=True) as windll:
+            windll.user32.SystemParametersInfoW.return_value = 0
+            self.assertIsNone(screen_room())
+            windll.user32.SystemParametersInfoW.side_effect = OSError
+            self.assertIsNone(screen_room())
+
+
 class MainWindowTest(unittest.TestCase):
     def setUp(self):
         self.root = tk.Tk()
@@ -83,7 +104,7 @@ class MainWindowTest(unittest.TestCase):
         self.assertEqual([r.key for r in win._page.regions], ["days", "weeks", "all", "see_all"])
         page.set_period("all")                    # o clique redesenha a página
         self.assertEqual(win._page.regions[2].key, "all")
-        win._rail_click(mock.Mock(x=40 * win.scale, y=(640 - 14 - 20) * win.scale))
+        win._rail_click(mock.Mock(x=40 * win.scale, y=win.rail.winfo_height() - (14 + 20) * win.scale))
         self.assertEqual(updates, [1])
         win.close()
         self.assertFalse(win.alive)

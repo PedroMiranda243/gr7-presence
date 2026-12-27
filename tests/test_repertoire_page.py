@@ -15,7 +15,7 @@ from gr7_presence import ui_kit as K
 from gr7_presence.config import Config
 from gr7_presence.gr7_state import PresetInfo
 from gr7_presence.i18n import Translator
-from gr7_presence.main_window import MainWindow
+from gr7_presence.main_window import RAIL_W, SIZE, MainWindow
 from gr7_presence.preset_library import PresetLibrary
 from gr7_presence.repertoire import READY, REPEAT_PART, Repertoire, Setup, Song
 from gr7_presence.repertoire_page import PAGE_SLOTS, RepertoirePage, ago, page_slots
@@ -693,6 +693,21 @@ class PagesTest(Page):
         self.page.view_height = fits - 1
         self.assertGreater(self.pager()["page_next"], last_card())
 
+    def test_a_whole_page_fits_the_default_window(self):
+        """A janela padrão tem a altura de uma página cheia, com os botões em cima e o recado do momento no palco."""
+        self.page.view_height = SIZE[1]
+        self.rep.put(replace(self.song("s00"), tracks=("Valsa",), stage=Setup("Riff Pesado", r"D:\Faixas\Valsa.mp3", speed=80, pitch=-2)))
+        self.playing("Valsa")
+        for status in (None, Status("s00", RUNNING, "stage_opening"), Status("s00", ASKING, "stage_ask"),
+                       Status("s00", DONE, "stage_done", ("speed", "pitch"), time.time() - 1)):
+            self.stage.status = status
+            for lang in ("pt", "en"):
+                for scale in (1.0, 1.25, 1.5):
+                    r = self.render(SIZE[0] - RAIL_W, scale, lang)
+                    self.assertLessEqual(r.height, SIZE[1], (status, lang, scale))
+                    top = {g.key: g.y0 for g in r.regions}
+                    self.assertLess(top["page_next"], top["edit:s01"])
+
     def test_starts_again_from_the_first(self):
         for leave in (lambda: self.page.set_filter("all"), self.page.on_leave, self.page.go_home):
             self.click("page:3")
@@ -864,10 +879,13 @@ class WindowTest(Page):
         self.assertTrue(top <= y0 and y1 <= top + win.view.winfo_height() / win.scale + 1, (top, y0, y1))
 
     def test_turning_the_page_does_not_scroll(self):
-        """Na janela normal é preciso rolar, e os botões ficam embaixo: ao trocar de página, eles continuam na mão da pessoa."""
+        """Se é preciso rolar, os botões ficam embaixo: ao trocar de página, eles continuam na mão da pessoa."""
         for i in range(9):
             self.rep.put(Song(f"n{i}", f"Outra {i}", added=float(i)))
         root, win = self.open_window()
+        win.win.geometry(f"{round(960 * win.scale)}x{round(600 * win.scale)}")
+        root.update()
+        win.render_page()
         self.assertAlmostEqual(self.page.view_height, win.view.winfo_height() / win.scale)
         win.view.yview_moveto(1)
         root.update()

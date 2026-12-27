@@ -38,6 +38,7 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
   praticou ou onde parou. Funciona mesmo com o repertório desligado.
 - **As cópias de segurança levam as músicas também.** Uma cópia feita antes desta versão não tem músicas; restaurar uma
   delas deixa as suas como estão.
+- **A janela abre um pouco mais alta,** para uma página de músicas caber inteira sem rolar. Numa tela pequena, ela se ajusta ao espaço que há.
 
 ### Correções
 - A rodinha do mouse não empurra mais a página para baixo quando ela já cabe inteira na janela, o que deixava um vazio em cima.

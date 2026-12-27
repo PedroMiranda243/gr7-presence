@@ -245,7 +245,7 @@ camadas, com uma luz quente que desce de cima (âmbar para laranja) só sobre o 
 preset que está no perfil, a barra de hoje no gráfico, a ação principal. Fica ao lado do Guitar Rig e
 do Discord, os dois escuros, e precisa conviver com eles sem se confundir com nenhum.
 
-A densidade é de ferramenta, não de site: uma janela de 960 × 640 (mínimo 860 × 560) com trilho de
+A densidade é de ferramenta, não de site: uma janela de 960 × 730 (mínimo 860 × 560) com trilho de
 78 px à esquerda e páginas que rolam. Os títulos e os números grandes são da Archivo larga e pesada; o
 resto é Segoe UI, discreto, no tamanho de leitura do Windows. Não há painéis iguais lado a lado
 competindo: um palco iluminado no topo e painéis apagados embaixo.
@@ -370,9 +370,13 @@ palco das Conquistas (Segoe UI 11,5/600, muted).
 
 ## Layout
 
-Janela de 960 × 640 px lógicos (mínimo 860 × 560); a primeira abertura tem área interna de 720 × 568,
+Janela de 960 × 730 px lógicos (mínimo 860 × 560); a primeira abertura tem área interna de 720 × 568,
 sem trilho. O trilho tem 78 px, com o ícone do pedal (34 px) no topo, uma entrada por página (64 px de
 largura, ícone de 20 px sobre rótulo, 6 px entre elas) e a versão nova presa embaixo.
+
+A altura é a de uma página cheia do Repertório (2 x 2, com os botões de página em cima e um recado curto no palco): o que couber
+nela não rola. Os exemplos aprovados antes da 1.7.0 têm 640 de altura; a largura é a mesma. Numa tela menor que isso, a janela
+abre com o espaço que há acima da barra de tarefas (`open_geometry`).
 
 As páginas têm margem de 24 px dos lados, 20 px em cima e 20 a 24 px embaixo, e 14 px entre blocos. O
 palco tem 28 px de respiro interno; os painéis, 21 px dos lados e 19 px em cima, com o título seguido
