@@ -220,6 +220,29 @@ class AchievementOptionsTest(unittest.TestCase):
         self.page.render_side(344, 640, 1.0, Translator("pt"))     # a prévia desenha com o cartão a mais
 
 
+    def test_rotation_text_is_never_cut(self):
+        """Com 5 cartões (o máximo), a frase inteira não cabe num monitor a 125 %: entra a curta."""
+        def shown(lang, scale, cards):
+            activity = {"details": "Riff", "state": "Jump", "timestamps": {}, "assets": {}}
+            target = Target("standalone", 0, time.time() - 60)
+            with mock.patch.object(self.page, "preview", return_value=([activity] * cards, target)), \
+                    mock.patch.object(K.Painter, "text", autospec=True, side_effect=K.Painter.text) as text:
+                self.page.render_side(320, 700, scale, Translator(lang))
+            return next((c.args[0], c.args[3], c.args[4], c.kwargs["max_w"]) for c in text.call_args_list if f" {cards} · " in str(c.args[3]))
+
+        self.assertEqual(shown("pt", 1.0, 5)[1], "cartão 1 de 5 · troca a cada 20 s")
+        self.assertEqual(shown("pt", 1.25, 4)[1], "cartão 1 de 4 · troca a cada 20 s")
+        self.assertEqual(shown("pt", 1.25, 5)[1], "1 de 5 · a cada 20 s")
+        for seconds in (20, 120):
+            self.config.set("rotate_seconds", seconds)
+            for lang in ("pt", "en"):
+                for scale in (1.0, 1.25, 1.5, 2.0):
+                    for cards in (1, 4, 5):
+                        with self.subTest(lang=lang, scale=scale, cards=cards, seconds=seconds):
+                            p, text, style, room = shown(lang, scale, cards)
+                            self.assertLessEqual(p.measure(text, style), room)
+
+
 class SettingsWindowTest(unittest.TestCase):
     def test_fields_and_side_panel_in_the_window(self):
         root = tk.Tk()

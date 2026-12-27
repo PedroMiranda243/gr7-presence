@@ -651,8 +651,11 @@ class SettingsPage:
             p.rrect(px_, y + 5, 16, 4, 2, K.AMBER if i == self.card_index else K.SCROLL_THUMB)
             regions.append(K.Region(px_ - 2, y - 2, px_ + 18, y + 16, lambda i=i: self._show_card(i), f"card{i}", radius=4))
             px_ += 22
-        p.text(px_ + 2, y, t("preview_rotation", i=self.card_index + 1, n=len(activities), s=self._rotate_value()),
-               ROTATION, max_w=w - (px_ - x) - 2)
+        numbers, room = {"i": self.card_index + 1, "n": len(activities), "s": self._rotate_value()}, w - (px_ - x) - 2
+        rotation = t("preview_rotation", **numbers)
+        if p.measure(rotation, ROTATION) > room:    # 5 cartões num monitor a 125 %: a frase curta, em vez de cortada
+            rotation = t("preview_rotation_short", **numbers)
+        p.text(px_ + 2, y, rotation, ROTATION, max_w=room)
         y += 16 + 12
         p.paragraph(x, y, t("preview_hint"), SIDE_HINT, w)
         foot = height - 20 - 12.5 * 1.45

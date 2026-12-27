@@ -532,7 +532,8 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   botão abre um campo na própria linha, com "Guardar" ao lado.
 - **Prévia do Discord:** reproduz o cartão real nas cores do Discord (card, raio 8, imagem de 64 com o
   amplificador desenhado, quatro linhas, botões de 30 px). Montada pelas mesmas funções que mandam a
-  atividade. Embaixo, tracinhos de 16 × 4 indicam o cartão do rodízio (âmbar o atual).
+  atividade. Embaixo, tracinhos de 16 × 4 indicam o cartão do rodízio (âmbar o atual), com "cartão 1 de 4 · troca a cada
+  20 s" ao lado, ou "1 de 5 · a cada 20 s" se a frase inteira não couber.
 
 ### Inputs / Fields
 - **Style:** field, contorno field-line, raio 10, 34 de altura, texto Body com 12 px de respiro. O texto
