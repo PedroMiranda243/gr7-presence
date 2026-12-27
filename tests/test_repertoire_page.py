@@ -266,9 +266,9 @@ class StageViewTest(Page):
     def test_what_the_button_opens(self):
         view, t, m = self.page.stage_view, Translator("pt"), K.Painter(1, 1, 1.0)
         opens = lambda w=370, **setup: [(icon, text or nothing, extra) for icon, text, nothing, extra in view.opens(m, Setup(**setup), w, t)]
-        self.assertEqual(opens(), [("amp", "Sem palco ainda", "")])
-        self.assertEqual(opens(preset="Riff"), [("amp", "Riff", ""), ("note", "Sem faixa", "")])
-        self.assertEqual(opens(file=self.FILE, speed=80), [("amp", "Sem preset", ""), ("note", "Valsa.mp3", "  ·  80 %")])
+        self.assertEqual(opens(), [("pick", "Sem palco ainda", "")])
+        self.assertEqual(opens(preset="Riff"), [("pick", "Riff", ""), ("note", "Sem faixa", "")])
+        self.assertEqual(opens(file=self.FILE, speed=80), [("pick", "Sem preset", ""), ("note", "Valsa.mp3", "  ·  80 %")])
         self.assertEqual(opens(200, file=self.FILE, speed=80, repeat=REPEAT_PART, end=9)[1:],
                          [("note", "Valsa.mp3", ""), ("", "", "80 %  ·  repete de 0:00 a 0:09")])       # não cabe ao lado: desce
         for link, name in (("https://www.youtube.com/watch?v=x", "Vídeo do YouTube"), ("https://youtu.be/x", "Vídeo do YouTube"),

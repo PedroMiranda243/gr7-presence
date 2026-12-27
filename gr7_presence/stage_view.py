@@ -178,12 +178,12 @@ class StageView:
         """As linhas [(ícone, texto, ajustes)] do preset e da faixa, para um cartão ou para o palco. Os ajustes que não cabem
         ao lado do nome da faixa descem para uma linha só deles."""
         if not setup:
-            return [("amp", "", t("stage_none"), "")]
+            return [("pick", "", t("stage_none"), "")]
         track = Path(setup.file).name if setup.file else ""
         if setup.video:
             host = (urlsplit(setup.video).hostname or "").lower()
             track = t("stage_youtube" if any(host == site or host.endswith("." + site) for site in YOUTUBE) else "stage_video")
-        lines = [("amp", setup.preset, t("stage_no_preset"), ""), ("play" if setup.video else "note", track, t("stage_no_track"), "")]
+        lines = [("pick", setup.preset, t("stage_no_preset"), ""), ("play" if setup.video else "note", track, t("stage_no_track"), "")]
         extra = tune(setup, t)
         if extra and m.measure(track, OPENS) + m.measure(f"  ·  {extra}", TUNE) <= w - 25:
             lines[1] = (*lines[1][:3], f"  ·  {extra}")
@@ -199,9 +199,8 @@ class StageView:
     def draw_opens(p: K.Painter, x: float, y: float, w: float, lines: list[tuple]) -> None:
         for icon, text, nothing, extra in lines:
             color = K.AMBER if text else K.DIM
-            if icon == "amp":
-                p.icon("amp", x - 1, y - 1, 19, color)
-                p.icon("amp_grille", x - 1, y - 1, 19, color, stroke=1.5)
+            if icon == "pick":
+                p.icon(icon, x - 1, y - 1, 19, color)
             elif icon:
                 p.icon(icon, x, y + 1, 16, color)
             style, tw = (OPENS if text else NOTHING), 0.0
