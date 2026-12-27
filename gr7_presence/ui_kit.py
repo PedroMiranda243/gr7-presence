@@ -717,7 +717,7 @@ def sheet_frame(page: Image.Image, sheet: Sheet, part: float, scale: float) -> t
 def segmented(p: Painter, right: float, top: float, labels: list[str], selected: int,
               keys: list[str] | None = None, actions: list | None = None) -> tuple[float, float, list[Region]]:
     """Controle de abas pequenas (como "14 dias | 16 semanas | Tudo"), alinhado à direita em `right`.
-    Devolve largura, altura e as áreas clicáveis."""
+    Devolve largura, altura e as áreas clicáveis; um item com a ação None (o "…" das páginas) não é clicável."""
     style = Style(12.5, 600, MUTED, line=1.25)
     widths = [p.measure(t, style) + 24 for t in labels]
     w = sum(widths) + 2 * (len(labels) - 1) + 8
@@ -730,7 +730,7 @@ def segmented(p: Painter, right: float, top: float, labels: list[str], selected:
         if i == selected:
             p.rrect(x, top + 4, iw, h - 8, 8, SELECTED)
         p.text(x + iw / 2, top + 4 + 6, label, style, anchor="m", color=TEXT if i == selected else MUTED)
-        if actions:
+        if actions and actions[i]:
             regions.append(Region(x, top + 4, x + iw, top + h - 4, actions[i], (keys or labels)[i], radius=8))
         x += iw + 2
     return w, h, regions

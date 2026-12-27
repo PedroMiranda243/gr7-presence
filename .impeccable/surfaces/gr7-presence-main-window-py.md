@@ -48,6 +48,7 @@ O "palco pronto" entrou primeiro com botões simples; com ele funcionando, o vis
 exemplos, e o dono escolheu os CARTÕES (2026-12-26), não a lista: um cartão por música, lado a lado, com o preset e a faixa à mostra e
 "Deixar palco pronto", "Editar" e "Apagar" com nome. No palco do alto, a mesma coisa para a música aberta ou a última. "Editar" e
 "Nova música" abrem um quadro largo com "A música" de um lado e "O palco" do outro. A anotação da música: o dono pediu um menu pequeno
-deslizante com um ícone, que só aparece no cartão de quem tem anotação, e aprovou o exemplo (2026-12-26).
+deslizante com um ícone, que só aparece no cartão de quem tem anotação, e aprovou o exemplo (2026-12-26). Páginas: o dono pediu 4 músicas
+por página, na grade de 2 x 2, com os botões em cima se a tela não precisa rolar e embaixo se precisa (2026-12-27).
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

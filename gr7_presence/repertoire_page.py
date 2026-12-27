@@ -2,10 +2,10 @@
 
 Desligado (o padrão), a página explica o que ele guarda e tem o botão de ligar. Ligado, de cima para baixo: no
 palco, a música aberta agora (ou a última, com o "Deixar palco pronto" aceso); as faixas novas, com "Adicionar" e
-"Ignorar"; e as músicas, da mais recente para a mais antiga, um cartão para cada uma. "Editar" abre o quadro da
-música no lugar do cartão; "Nova música" abre o mesmo quadro no lugar do palco. O cartão de quem tem anotação ganha um
-ícone, que desliza um painel com ela. A parte do palco (o que o botão abre, os recados e a metade direita do quadro) está
-no `stage_view.py`.
+"Ignorar"; e as músicas, da mais recente para a mais antiga, um cartão para cada uma, em páginas de duas fileiras.
+"Editar" abre o quadro da música no lugar do cartão; "Nova música" abre o mesmo quadro no lugar do palco. O cartão de
+quem tem anotação ganha um ícone, que desliza um painel com ela. A parte do palco (o que o botão abre, os recados e a
+metade direita do quadro) está no `stage_view.py`.
 """
 from __future__ import annotations
 
@@ -29,6 +29,9 @@ NEW_ROW_H = 48
 MORE_H = 44                # o botão "Ver mais" embaixo das faixas novas
 NEW_SHOWN = 5              # faixas novas à mostra; o resto atrás de "Ver mais"
 CARD_MIN_W = 350           # daqui para cima, cabe mais um cartão por linha
+CARD_ROWS = 2              # fileiras de cartões por página: 2 x 2 na janela normal, 2 x 4 em tela cheia
+PAGE_SLOTS = 7             # números à mostra entre "Anterior" e "Próxima"; com mais páginas, entram os "…"
+PAGER_H = 34
 CARD_PAD = 18
 OPENS_H = 42               # as duas linhas do que o botão abre (preset e faixa)
 MEMO_W, MEMO_H = 46, 24     # o botão da anotação, com o ícone e a setinha
@@ -57,6 +60,18 @@ CHIP = K.Style(12.5, 500, K.PILL_TEXT, line=1.2)
 MAIN = K.Style(13.5, 700, K.ON_ACCENT, line=1.3)
 LIVE = K.Style(13, 400, K.TEXT_LEAD, line=1.3)
 SEGMENT = K.Style(12.5, 600, K.MUTED, line=1.25)
+
+
+def page_slots(page: int, pages: int) -> list[int | None]:
+    """Os números das páginas (a partir de 0) à mostra: todos se couberem; senão a primeira, a última e as vizinhas da página de
+    agora, com None no lugar do "…". Sempre a mesma quantidade, para os botões não andarem."""
+    if pages <= PAGE_SLOTS:
+        return list(range(pages))
+    if page < PAGE_SLOTS - 3:
+        return [*range(PAGE_SLOTS - 2), None, pages - 1]
+    if page > pages - PAGE_SLOTS + 2:
+        return [0, None, *range(pages - PAGE_SLOTS + 2, pages)]
+    return [0, None, page - 1, page, page + 1, None, pages - 1]
 
 
 def ago(day: date, today: date, t: Translator) -> str:
@@ -106,6 +121,9 @@ class RepertoirePage:
         self.on_change: Callable[[], None] = lambda: None
         self.host = None
         self.filter = "all"
+        self.view_height = 0.0              # a altura da janela, que ela diz antes de cada desenho
+        self.first = 0                      # a primeira música da página de cartões à mostra
+        self._follow: str | None = None     # a música que acabou de entrar: a página vai até ela
         self.focused: str | None = None
         self.open_id: str | None = None
         self.all_new = False                # "Ver mais" nas faixas novas
@@ -122,7 +140,7 @@ class RepertoirePage:
         self.on_change()
 
     def set_filter(self, key: str) -> None:
-        self.filter = key
+        self.filter, self.first = key, 0
         self.on_change()
 
     def find(self, song_id: str | None) -> Song | None:
@@ -177,10 +195,17 @@ class RepertoirePage:
         """Foi para outra aba: o quadro fecha, com o que foi escrito guardado, e quem volta vê os cartões. É na saída, e não na
         volta, porque lá fora a pessoa pode desligar o repertório, e daí em diante nada mais é gravado."""
         self._close_song()
+        self.first, self._follow = 0, None
 
     def go_home(self) -> None:
         """Clique na aba do Repertório com ele já aberto: volta para os cartões também."""
+        self.on_leave()
+
+    def _turn_page(self, first: int) -> None:
+        """Os botões de página. O quadro aberto fecha, guardado: ele é de um cartão da página que sai."""
         self._close_song()
+        self.first, self._follow = first, None
+        self.on_change()
 
     def _show_note(self, song_id: str | None) -> None:
         """O ícone de anotação do cartão: abre o painel com ela, ou fecha (None)."""
@@ -201,6 +226,7 @@ class RepertoirePage:
         draft, self._draft = self._draft, None
         if draft and (draft.name or draft.tracks or draft.presets or draft.note or draft.stage):     # não se perde
             self.repertoire.put(draft if draft.name else replace(draft, name=self._unnamed))
+            self._follow = draft.id
         self.open_id, self._removing = None, None
         self.stage_view.reset()
         self.on_change()
@@ -226,7 +252,9 @@ class RepertoirePage:
         self.on_change()
 
     def _add(self, track: str) -> None:
-        self.repertoire.put(new_song(track, [track]))
+        song = new_song(track, [track])
+        self.repertoire.put(song)
+        self._follow = song.id
         self.on_change()
 
     def _ignore(self, track: str) -> None:
@@ -289,6 +317,17 @@ class RepertoirePage:
         """As músicas dos cartões: as do filtro, e a aberta sempre, para não sumir da mão da pessoa."""
         return [s for s in v.songs if self.filter in ("all", s.status) or s.id == self.open_id]
 
+    def _turn_to(self, songs: list[Song], per: int) -> tuple[int, int]:
+        """A página de cartões à mostra e quantas há, com `per` músicas em cada: a da música aberta ou recém-chegada, ou a que a
+        pessoa escolheu. Guarda a primeira música dela, e não o número: a janela pode mudar de tamanho e caber mais."""
+        at = next((i for i, s in enumerate(songs) if s.id in (self.open_id, self._follow)), None)
+        self._follow = None
+        pages = max(1, -(-len(songs) // per))
+        page = min(pages - 1, (self.first if at is None else at) // per)
+        if at is not None or self.first >= len(songs):
+            self.first = page * per
+        return page, pages
+
     # ---- desenho ---------------------------------------------------------------------------------
     def render(self, width: float, scale: float, t: Translator) -> K.Rendered:
         self._unnamed = t("rep_unnamed")
@@ -302,7 +341,11 @@ class RepertoirePage:
         songs = self._shown(v)
         form = self._form(m, inner, v, t) if self.open_id else None
         cols = max(1, int((inner + GAP) // (CARD_MIN_W + GAP)))
-        cards, cards_h = self._arrange(m, songs, cols, (inner - (cols - 1) * GAP) / cols, form, v, t)
+        page, pages = self._turn_to(songs, cols * CARD_ROWS)
+        cards, cards_h = self._arrange(m, songs[page * cols * CARD_ROWS:][:cols * CARD_ROWS], cols, (inner - (cols - 1) * GAP) / cols,
+                                       form, v, t)
+        if pages > 1:                       # a última página, com menos músicas, tem a altura das outras: os botões não andam
+            cards_h = max(cards_h, CARD_ROWS * self._card_height(OPENS_H) + (CARD_ROWS - 1) * GAP)
 
         found = [(n, p) for n, p in suggestions(v.loose, v.ignored) if not (v.kind == "new" and n == v.name)]
         fresh = found if self.all_new else found[:NEW_SHOWN]
@@ -314,6 +357,10 @@ class RepertoirePage:
         stage_h = 40 + form["h"] if self._draft else self._idle_height(m, inner, t) if v.kind == "idle" else \
             max(STAGE_H, 30 + side["h"] + 28)
         total = PAD_TOP + 36 + GAP + stage_h + (GAP + new_h if found else 0) + (GAP + songs_h if songs_h else 0) + PAD_BOTTOM
+        # Os botões de página ficam em cima dos cartões se a página cabe na janela; se é preciso rolar, embaixo, onde se chega rolando.
+        pager_up = pages > 1 and total + 8 <= self.view_height
+        if pages > 1:
+            total += 8 if pager_up else GAP + PAGER_H
 
         p = K.Painter(width, total, scale)
         regions: list[K.Region] = []
@@ -351,8 +398,12 @@ class RepertoirePage:
             y += new_h + GAP
 
         if songs_h:
-            p.text(PAD_X, y + 10, t("rep_songs"), H3)
-            y += 40
+            p.text(PAD_X, y + (8 if pager_up else 10), t("rep_songs"), H3)
+            if pager_up:
+                self._pager(p, inner, y, page, pages, cols * CARD_ROWS, True, regions, t)
+            y += 48 if pager_up else 40
+            if pages > 1 and not pager_up:
+                self._pager(p, inner, y + cards_h + GAP, page, pages, cols * CARD_ROWS, False, regions, t)
             if not songs:
                 p.paragraph(PAD_X, y, empty, EMPTY, inner)
         for x, dy, w, h, song, parts in cards:
@@ -390,6 +441,21 @@ class RepertoirePage:
                 placed += [(j * (w + GAP), y, w, h, song, parts) for j, (song, parts) in enumerate(row)]
                 y += h + GAP
         return placed, max(0.0, y - GAP)
+
+    def _pager(self, p: K.Painter, inner: float, y: float, page: int, pages: int, per: int, up: bool, regions: list,
+               t: Translator) -> None:
+        """"Anterior", os números e "Próxima": à direita do título ou no centro, embaixo dos cartões."""
+        go = lambda n: lambda: self._turn_page(n * per)
+        slots = page_slots(page, pages)
+        labels = ["…" if n is None else str(n + 1) for n in slots]
+        nums = sum(p.measure(text, SEGMENT) + 24 for text in labels) + 2 * (len(labels) - 1) + 8        # como o K.segmented mede
+        before, after = p.measure(t("rep_prev"), K.BUTTON) + 28, p.measure(t("rep_next"), K.BUTTON) + 28
+        w = before + 8 + nums + 8 + after
+        x = PAD_X + (inner - w if up else (inner - w) / 2)
+        self._button(p, x, y, t("rep_prev"), go(page - 1), "page_prev", regions, off=page == 0)
+        regions += K.segmented(p, x + before + 8 + nums, y, labels, slots.index(page), [f"page:{text}" for text in labels],
+                               [None if n is None else go(n) for n in slots])[2]
+        self._button(p, x + w, y, t("rep_next"), go(page + 1), "page_next", regions, "r", off=page == pages - 1)
 
     # ---- peças ----
     @staticmethod

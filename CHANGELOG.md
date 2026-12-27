@@ -17,6 +17,7 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
     botões **Editar** e **Apagar** ficam no próprio cartão. Dá para guardar também uma anotação: o cartão ganha um
     ícone, e um clique nele abre o texto ali mesmo. Com uma música em edição, clicar na aba **Repertório** ou sair
     para outra fecha e guarda.
+  - Os cartões vêm em páginas de 4 (8 em tela cheia), com **Anterior**, os números e **Próxima**.
   - Duas versões da mesma faixa (a normal e a mais lenta, por exemplo) podem ser uma música só.
   - Toca sem faixa? Crie a música em **Nova música** e ligue um preset: sem faixa aberta, o tempo com ele conta para ela.
   - O tempo é com a faixa **aberta**: o programa não sabe se ela está tocando. E só conta a partir do dia em que você ligar.

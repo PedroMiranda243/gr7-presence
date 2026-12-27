@@ -399,6 +399,8 @@ recentes" ocupa a de baixo inteira. Desligado, "Amplificadores" e "Sessões rece
 No Repertório, os cartões das músicas ficam lado a lado: quantos couberem com 350 px ou mais, e nunca menos de 2 (dois de 860 a
 1120 px de janela, quatro em 1920). O quadro de uma música aberta usa a largura toda e entra no começo da linha em que estava o cartão
 dela, para não deixar um buraco no meio.
+Eles vêm em páginas de duas fileiras (4 cartões na janela normal, 8 em 1920). A última página guarda a altura das outras. Com uma página
+só, não há botões. A página de uma música aberta ou que acabou de entrar é a que aparece; o filtro e a volta à aba começam da primeira.
 
 Na página Conquistas, os grupos ficam em linhas de 5 medalhas, sem quebrar um grupo; grupos pequenos
 dividem a linha (Meta com Horários). Em cada linha, a medalha tem a mesma largura em todos os painéis.
@@ -473,6 +475,9 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
 - **Segmentado:** fundo field com contorno panel-line (raio 11); o segmento escolhido é selected com
   texto text, os outros muted, 12,5/600. Nas Estatísticas, o período; nas Conquistas, o filtro (Todas,
   Destravadas, Faltam); no Repertório, o filtro e a situação da música.
+- **Páginas (Repertório):** "Anterior" e "Próxima" (botões secundários, apagados nas pontas) com os números num segmentado entre eles, 8 de folga.
+  Se a página cabe na janela sem rolar, ficam em cima dos cartões, à direita de "Suas músicas"; se é preciso rolar, no centro, embaixo deles, onde
+  se chega rolando. No máximo 7 números; com mais páginas, a primeira, a última e as vizinhas, com "…" no lugar das outras.
 - **Pílula com ×:** a mesma pílula da cadeia, com o ícone `close` de 16 em muted à direita, para tirar uma faixa ou um
   preset da música. O × é a área clicável, com 30 px de largura.
 - **Link do painel:** "Ver todas" em 12,5/600 âmbar com a seta `right` de 13, à direita do título do

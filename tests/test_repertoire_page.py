@@ -18,7 +18,7 @@ from gr7_presence.i18n import Translator
 from gr7_presence.main_window import MainWindow
 from gr7_presence.preset_library import PresetLibrary
 from gr7_presence.repertoire import READY, REPEAT_PART, Repertoire, Setup, Song
-from gr7_presence.repertoire_page import RepertoirePage, ago
+from gr7_presence.repertoire_page import PAGE_SLOTS, RepertoirePage, ago, page_slots
 from gr7_presence.settings_page import SettingsPage
 from gr7_presence.stage import ASKING, DONE, FAILED, RUNNING, Stage, Status
 from gr7_presence.stage_view import DONE_FOR, JUST_DONE, find_presets, parse_clock, tune
@@ -640,6 +640,126 @@ class RepertoirePageTest(Page):
         self.assertEqual({n: ago(date.fromordinal(TODAY.toordinal() - n), TODAY, t) for n in says}, says)
 
 
+class PagesTest(Page):
+    """Os cartões em páginas de duas fileiras: 2 x 2 na janela normal, 2 x 4 em tela cheia."""
+    songs = tuple(Song(f"s{i:02}", f"Música {i:02}", READY if i % 2 else "learning", added=100.0 - i)
+                  for i in range(11))
+    sessions = ()
+
+    def cards(self, width=882) -> list[str]:
+        return [r.key[5:] for r in self.render(width).regions if r.key.startswith("edit:")]
+
+    def pager(self, width=882) -> dict[str, float]:
+        return {r.key: r.y0 for r in self.render(width).regions if r.key.startswith("page")}
+
+    def test_four_per_page(self):
+        self.assertEqual(self.cards(), ["s00", "s01", "s02", "s03"])
+        self.assertEqual(list(self.pager()), ["page:1", "page:2", "page:3", "page_next"])      # na primeira, "Anterior" fica apagado
+        height = self.render().height
+        self.click("page_next")
+        self.assertEqual(self.cards(), ["s04", "s05", "s06", "s07"])
+        self.click("page:3")
+        self.assertEqual(self.cards(), ["s08", "s09", "s10"])
+        self.assertEqual(list(self.pager()), ["page_prev", "page:1", "page:2", "page:3"])
+        self.assertEqual(self.render().height, height)             # com menos cartões, os botões não andam
+        self.click("page_prev")
+        self.assertEqual(self.cards()[0], "s04")
+
+    def test_no_buttons_when_everything_fits_in_one(self):
+        for song in self.rep.songs()[4:]:
+            self.rep.remove(song.id)
+        self.assertEqual(len(self.cards()), 4)
+        self.assertFalse(self.pager())
+
+    def test_full_screen_fits_eight(self):
+        self.assertEqual(len(self.cards(1842)), 8)
+        self.click("page:3")                                       # a janela cresce: fica na página que tem as mesmas músicas
+        self.assertEqual(self.cards(1842), ["s08", "s09", "s10"])
+        self.assertEqual(self.cards(), ["s08", "s09", "s10"])
+
+    def test_buttons_go_where_the_eyes_are(self):
+        """Em cima dos cartões se a página cabe na janela; se é preciso rolar, embaixo deles."""
+        first_card = lambda: min(r.y0 for r in self.render().regions if r.key.startswith("edit:"))
+        last_card = lambda: max(r.y1 for r in self.render().regions if r.key.startswith("edit:"))
+        self.page.view_height = 640
+        self.assertGreater(self.render().height, 640)
+        self.assertGreater(self.pager()["page_next"], last_card())
+        self.page.view_height = 1000
+        self.assertLess(self.pager()["page_next"], first_card())
+        fits = self.render().height
+        self.assertLessEqual(fits, 1000)
+        self.page.view_height = fits                               # cabe na conta certa, com os botões e tudo
+        self.assertLess(self.pager()["page_next"], first_card())
+        self.page.view_height = fits - 1
+        self.assertGreater(self.pager()["page_next"], last_card())
+
+    def test_starts_again_from_the_first(self):
+        for leave in (lambda: self.page.set_filter("all"), self.page.on_leave, self.page.go_home):
+            self.click("page:3")
+            leave()
+            self.assertEqual(self.cards()[0], "s00")
+        self.click("page:2")
+        self.page.set_filter(READY)
+        self.assertEqual(self.cards(), ["s01", "s03", "s05", "s07"])
+
+    def test_the_last_song_of_a_page_is_deleted(self):
+        self.rep.remove("s09")
+        self.rep.remove("s10")
+        self.click("page:3")
+        self.assertEqual(self.cards(), ["s08"])
+        self.click("delete:s08")
+        self.click("delete_do")
+        self.assertEqual(self.cards(), ["s04", "s05", "s06", "s07"])
+
+    def test_the_form_stays_on_its_page(self):
+        self.click("page:2")
+        self.click("edit:s06")
+        self.assertEqual(self.cards(), ["s04", "s05", "s07"])
+        self.page.type_in("name", "Outro Nome")
+        self.click("save")
+        self.assertEqual(self.cards(), ["s04", "s05", "s06", "s07"])
+        self.click("edit:s06")
+        self.page.type_in("name", "Mais Um Nome")
+        self.click("page_next")                                    # mudar de página fecha o quadro, com o que foi escrito
+        self.assertIsNone(self.page.open_id)
+        self.assertEqual(self.cards(), ["s08", "s09", "s10"])
+        self.assertEqual(self.song("s06").name, "Mais Um Nome")
+        self.page._open_song("s01")                                # aberta de outro lugar (o "Montar o palco" do alto)
+        self.assertEqual(self.cards(), ["s00", "s02", "s03"])
+
+    def test_goes_to_the_song_that_just_came_in(self):
+        self.click("page:3")
+        self.page._new_song()
+        self.page.type_in("name", "Recém-chegada")
+        self.click("save")
+        new = next(s.id for s in self.rep.songs() if s.name == "Recém-chegada")
+        self.assertIn(new, self.cards())
+        self.click("page:3")                                       # e depois a pessoa anda livre
+        self.assertNotIn(new, self.cards())
+        self.page._add("Faixa Nova")
+        self.assertIn(next(s.id for s in self.rep.songs() if s.name == "Faixa Nova"), self.cards())
+
+    def test_many_pages(self):
+        for pages in range(1, 15):
+            for page in range(pages):
+                slots = page_slots(page, pages)
+                self.assertEqual(len(slots), min(pages, PAGE_SLOTS))
+                shown = [n for n in slots if n is not None]
+                self.assertEqual(shown, sorted(set(shown)))
+                self.assertTrue({0, page, pages - 1, max(0, page - 1), min(pages - 1, page + 1)} <= set(shown), (page, pages, slots))
+                for before, after in zip(slots, slots[1:]):        # o "…" só no lugar de quem falta
+                    self.assertTrue(None in (before, after) or after == before + 1, slots)
+        for i in range(60):
+            self.rep.put(Song(f"x{i}", f"Mais {i}", added=1.0))
+        for lang in ("pt", "en"):
+            for scale in (1.0, 1.5):
+                regions = self.render(782, scale, lang).regions
+                self.assertFalse([r for r in regions if r.key == "page:…"])
+                mine = sorted((r for r in regions if r.key.startswith("page")), key=lambda r: r.x0)
+                self.assertTrue(all(a.x1 <= b.x0 for a, b in zip(mine, mine[1:])))
+                self.assertTrue(24 <= mine[0].x0 and mine[-1].x1 <= 782 - 24)
+
+
 class WindowTest(Page):
     def open_window(self, *others) -> tuple[tk.Tk, MainWindow]:
         root = tk.Tk()
@@ -742,6 +862,24 @@ class WindowTest(Page):
         top = win.view.canvasy(0) / win.scale
         y0, y1 = self.page._form_at
         self.assertTrue(top <= y0 and y1 <= top + win.view.winfo_height() / win.scale + 1, (top, y0, y1))
+
+    def test_turning_the_page_does_not_scroll(self):
+        """Na janela normal é preciso rolar, e os botões ficam embaixo: ao trocar de página, eles continuam na mão da pessoa."""
+        for i in range(9):
+            self.rep.put(Song(f"n{i}", f"Outra {i}", added=float(i)))
+        root, win = self.open_window()
+        self.assertAlmostEqual(self.page.view_height, win.view.winfo_height() / win.scale)
+        win.view.yview_moveto(1)
+        root.update()
+        at, region = win.view.canvasy(0), lambda key: next(r for r in win._page.regions if r.key == key)
+        self.assertGreater(at, 0)
+        where = region("page_next")
+        for page in (1, 2):
+            win._last_press = (None, 0.0, 0, 0)
+            win._view_press(mock.Mock(x=round((where.x0 + where.x1) / 2 * win.scale), y=round((where.y0 + where.y1) / 2 * win.scale - at)))
+            win.render_page()
+            self.assertEqual((self.page.first, win.view.canvasy(0)), (page * 4, at))
+        self.assertEqual(region("page_prev").y0, where.y0)
 
     def test_write_in_the_window(self):
         root, win = self.open_window()
