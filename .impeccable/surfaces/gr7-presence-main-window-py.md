@@ -41,10 +41,12 @@ com 5 medalhas e "Ver todas".
 REPERTÓRIO: página aprovada pelo dono do projeto a partir de exemplos (2026-12-26). Vem desligada: um palco explica o que
 ela guarda, com o botão "Ligar o repertório". Ligada: no palco, a música aberta agora no Tape Deck; "Faixas novas" com
 "Adicionar" e "Ignorar"; "Suas músicas" da mais recente para a mais antiga, com o filtro Todas, Aprendendo e Prontas. As
-opções da música abrem na própria linha, sem outra janela. Nas Estatísticas, com ela ligada, "Músicas mais tocadas" ao lado
+opções da música abrem na própria página, sem outra janela. Nas Estatísticas, com ela ligada, "Músicas mais tocadas" ao lado
 dos amplificadores; a anotação das sessões recentes aparece sempre. Depois de testar, o dono pediu tudo mais visível: as
 ações são botões com nome ("Editar", "Apagar", "Anotar"), nunca só uma seta ou um lápis, e as colunas da lista têm título.
-O "palco pronto" entrou com botões simples, a pedido do dono (2026-12-26): primeiro funcionar, depois o visual do Repertório
-inteiro, com exemplos para aprovar.
+O "palco pronto" entrou primeiro com botões simples; com ele funcionando, o visual da página inteira foi refeito a partir de
+exemplos, e o dono escolheu os CARTÕES (2026-12-26), não a lista: um cartão por música, lado a lado, com o preset e a faixa à mostra e
+"Deixar palco pronto", "Editar" e "Apagar" com nome. No palco do alto, a mesma coisa para a música aberta ou a última. "Editar" e
+"Nova música" abrem um quadro largo com "A música" de um lado e "O palco" do outro.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

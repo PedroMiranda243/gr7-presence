@@ -1,5 +1,6 @@
 """A página Repertório: ligar, adicionar, abrir uma música, mudar e tirar; e a chave dela nos Extras."""
 import tempfile
+import time
 import tkinter as tk
 import unittest
 from dataclasses import replace
@@ -7,6 +8,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
+from gr7_presence import ui_kit as K
 from gr7_presence.config import Config
 from gr7_presence.gr7_state import PresetInfo
 from gr7_presence.i18n import Translator
@@ -16,7 +18,7 @@ from gr7_presence.repertoire import READY, REPEAT_PART, Repertoire, Setup, Song
 from gr7_presence.repertoire_page import RepertoirePage, ago
 from gr7_presence.settings_page import SettingsPage
 from gr7_presence.stage import ASKING, DONE, FAILED, RUNNING, Stage, Status
-from gr7_presence.stage_view import find_presets, parse_clock, summary
+from gr7_presence.stage_view import DONE_FOR, JUST_DONE, find_presets, parse_clock, tune
 from gr7_presence.stats import Stats
 from tests.sinteticos import FUNK, ngrr
 from tests.test_repertoire import MIN, TODAY, session
@@ -65,7 +67,7 @@ class Page(unittest.TestCase):
 
 
 class StageViewTest(Page):
-    """O botão "Deixar palco pronto" e a parte "Palco" das opções."""
+    """O botão "Deixar palco pronto", os recados dele e a metade "O palco" do quadro da música."""
     FILE = r"D:\Faixas\Valsa.mp3"
 
     def setUp(self):
@@ -80,7 +82,7 @@ class StageViewTest(Page):
 
     def test_choose_everything(self):
         self.assertNotIn("stage_button:a", self.keys())            # sem nada escolhido não há o que abrir
-        self.click("edit:a")
+        self.click("stage_make:a")
         self.field("search").on_change("riff")
         self.assertEqual([k for k in self.keys() if k.startswith("stage_pick:")], ["stage_pick:Riff de Garagem", "stage_pick:Riff Pesado"])
         self.click("stage_pick:Riff de Garagem")
@@ -110,7 +112,6 @@ class StageViewTest(Page):
 
     def test_tells_when_the_file_is_not_what_its_name_says(self):
         self.click("edit:a")
-        height = self.render().image.height
         with mock.patch("gr7_presence.stage_view.track_problem", return_value="stage_is_wav") as look:
             self.page.stage_view.set_file(self.song("a"), self.FILE)
             told = self.render().image.height
@@ -118,7 +119,6 @@ class StageViewTest(Page):
         look.assert_called_once_with(self.FILE)                     # uma vez por arquivo, e não a cada desenho
         self.page.stage_view.set_file(self.song("a"), r"D:\Faixas\Outra.mp3")
         self.assertGreater(told, self.render().image.height)
-        self.assertGreater(told, height)
 
     def test_new_song_from_the_file(self):
         self.click("new")
@@ -161,28 +161,71 @@ class StageViewTest(Page):
     def test_button_and_answers(self):
         self.set_stage(preset="Riff Pesado")
         self.set_stage("b", preset="Clean Cristalino")
+        self.page.filter = READY                                    # só o cartão de "b"; "a" fica no palco da página
+        self.assertIn("hero:stage_button", self.keys())
+        self.page.filter = "all"
         with mock.patch.object(self.stage, "prepare") as prepare:
             self.click("stage_button:a")
             prepare.assert_called_once_with(self.song("a"), False)
             self.stage.status = Status("a", RUNNING, "stage_preset")
-            self.assertEqual([k for k in self.keys() if k.startswith("stage_")], [])        # um por vez
+            self.assertEqual([k for k in self.keys() if "stage_" in k], [])        # um por vez
             self.stage.status = Status("a", ASKING, "stage_ask")
             self.click("stage_swap:a")
             prepare.assert_called_with(self.song("a"), True)
         self.click("rep_cancel:a")
         self.assertIsNone(self.stage.status)
-        for state, text, left in ((DONE, "stage_done", ()), (DONE, "stage_done", ("speed", "part")), (FAILED, "stage_err_blocked", ())):
-            self.stage.status = Status("a", state, text, left)
-            for lang in ("pt", "en"):
-                self.render(lang=lang)
-            self.assertIn("stage_button:a", self.keys())
+        self.assertIn("stage_button:a", self.keys())
+
+    def says(self, status: Status, live: bool = False, hero: bool = False) -> tuple | None:
+        self.stage.status = status
+        for lang in ("pt", "en"):
+            for width in (782, 1842):
+                self.render(width, lang=lang)
+        told = self.page.stage_view.says(self.song("a"), live, Translator("pt"), hero)
+        return told and (told["text"], [key for _text, _action, key in told["buttons"]])
+
+    def test_what_went_wrong(self):
+        """O erro que se resolve no quadro leva a ele; os outros, a tentar de novo. "Fechar" devolve o cartão."""
+        self.set_stage(preset="Riff Pesado")
+        for text, first in (("stage_err_no_file", "rep_edit:a"), ("stage_err_no_preset", "rep_edit:a"), ("stage_is_wav", "rep_edit:a"),
+                            ("stage_err_blocked", "stage_retry:a"), ("stage_err_other", "stage_retry:a")):
+            with self.subTest(text):
+                self.assertEqual(self.says(Status("a", FAILED, text))[1], [first, "stage_close:a"])
+        with mock.patch.object(self.stage, "prepare") as prepare:
+            self.click("stage_retry:a")
+        prepare.assert_called_once_with(self.song("a"), False)
+        self.click("stage_close:a")
+        self.assertIn("stage_button:a", self.keys())
+        self.stage.status = Status("a", FAILED, "stage_err_no_file")
+        self.click("hero:rep_edit:a")
+        self.assertEqual((self.page.open_id, self.stage.status), ("a", None))
+
+    def test_a_long_message_makes_the_card_taller(self):
+        self.set_stage(preset="Riff Pesado")
+        height = self.render().height
+        self.stage.status = Status("b", FAILED, "stage_err_no_file")
+        self.assertEqual(self.render().height, height)
+        self.stage.status = Status("b", FAILED, "stage_is_wav")
+        self.assertGreater(self.render().height, height)
+
+    def test_what_is_left_to_adjust(self):
+        self.set_stage(file=self.FILE, speed=80, pitch=-2)
+        now, left = time.time(), ("speed", "pitch")
+        done = lambda age, left=left: Status("a", DONE, "stage_done", left, now - age)
+        items = "Falta ajustar à mão no Tape Deck:\nvelocidade em 80\u00a0%, tom em\u00a0−2"
+        self.assertEqual(self.says(done(60), True, True), (items, []))
+        self.assertEqual(self.says(done(60, ()), True, True), ("Palco pronto.", []))
+        self.assertIsNone(self.says(done(DONE_FOR + 1), True, True))              # não fica lembrando para sempre
+        self.assertIsNone(self.says(done(1), True))                               # o cartão da música aberta só acende
+        self.assertEqual(self.says(done(1)), ("Palco pronto.", []))               # e, até o programa ver que abriu, diz
+        self.assertIsNone(self.says(done(JUST_DONE + 1)))
 
     def test_what_is_being_typed_goes_along(self):
         self.set_stage(file=self.FILE, repeat=REPEAT_PART, start=5, end=9)
         self.click("edit:a")
         self.field("end").on_change("0:20")
         with mock.patch.object(self.stage, "prepare") as prepare:
-            self.click("stage_button:a")
+            self.click("hero:stage_button")
         self.assertEqual(prepare.call_args.args[0].stage.end, 20.0)
 
     def test_no_button_while_asking_to_delete(self):
@@ -213,10 +256,20 @@ class StageViewTest(Page):
         library = self.stage.library
         self.assertEqual(find_presets(library, "eco solo"), ["Solo com Eco"])
         self.assertEqual((find_presets(library, "r"), find_presets(library, "nada disso")), ([], []))
-        t = Translator("pt")
-        self.assertEqual(summary(Setup("Riff", self.FILE, "", 80, -2, REPEAT_PART, 15, 30), t),
-                         "Riff  ·  Valsa.mp3  ·  80 %  ·  tom −2  ·  repete de 0:15 a 0:30")
-        self.assertEqual(summary(Setup(video="https://a.b"), t), "vídeo")
+        self.assertEqual(tune(Setup("Riff", self.FILE, "", 80, -2, REPEAT_PART, 15, 30), Translator("pt")),
+                         "80 %  ·  tom −2  ·  repete de 0:15 a 0:30")
+
+    def test_what_the_button_opens(self):
+        view, t, m = self.page.stage_view, Translator("pt"), K.Painter(1, 1, 1.0)
+        opens = lambda w=370, **setup: [(icon, text or nothing, extra) for icon, text, nothing, extra in view.opens(m, Setup(**setup), w, t)]
+        self.assertEqual(opens(), [("amp", "Sem palco ainda", "")])
+        self.assertEqual(opens(preset="Riff"), [("amp", "Riff", ""), ("note", "Sem faixa", "")])
+        self.assertEqual(opens(file=self.FILE, speed=80), [("amp", "Sem preset", ""), ("note", "Valsa.mp3", "  ·  80 %")])
+        self.assertEqual(opens(200, file=self.FILE, speed=80, repeat=REPEAT_PART, end=9)[1:],
+                         [("note", "Valsa.mp3", ""), ("", "", "80 %  ·  repete de 0:00 a 0:09")])       # não cabe ao lado: desce
+        for link, name in (("https://www.youtube.com/watch?v=x", "Vídeo do YouTube"), ("https://youtu.be/x", "Vídeo do YouTube"),
+                           ("https://notyoutube.com/x", "Vídeo"), ("https://exemplo.com/youtube.com", "Vídeo")):
+            self.assertEqual(opens(video=link)[1], ("play", name, ""), link)
 
 
 class RepertoirePageTest(Page):
@@ -276,6 +329,8 @@ class RepertoirePageTest(Page):
         self.playing(preset="Solo com Eco")
         self.click("edit:a")
         self.click("status:1")
+        self.assertNotIn("add_presets", self.keys())              # sem preset no palco, o "Usar" já faz isso
+        self.page.stage_view._pick_preset(self.song("a"), "Riff de Garagem")
         self.click("add_presets")
         self.assertNotIn("add_presets", self.keys())              # já ligado: o botão some
         self.click("drop_presets:Riff Pesado")
@@ -284,7 +339,8 @@ class RepertoirePageTest(Page):
         note.on_change("Em ré")
         self.assertEqual(self.song("a").note, "")                 # espera a pessoa parar de digitar
         self.page.focus_field(None)
-        self.assertEqual(self.song("a"), Song("a", "Estrada de Terra", READY, ("Estrada de Terra",), ("Solo com Eco",), "Em ré"))
+        self.assertEqual(self.song("a"), Song("a", "Estrada de Terra", READY, ("Estrada de Terra",), ("Riff de Garagem", "Solo com Eco"),
+                                              "Em ré", stage=Setup("Riff de Garagem")))
 
     def test_empty_name_keeps_the_old_one(self):
         self.click("edit:a")
@@ -327,33 +383,72 @@ class RepertoirePageTest(Page):
                 pick(options[-1][0])
         self.assertEqual(len(set(seen)), 23)
 
-    def test_remove_asks_first(self):
+    def test_the_stage_is_not_repeated_in_what_counts_time(self):
+        self.rep.put(replace(self.song("a"), stage=Setup("Riff Pesado", r"D:\Faixas\Estrada de Terra.mp3")))
         self.click("edit:a")
-        self.render().fields[1].on_change("Em ré")
+        self.assertEqual([k for k in self.keys() if k.startswith("drop_")], ["drop_stage_preset", "drop_stage_track"])
+        self.click("drop_stage_track")                            # saiu do palco, mas o tempo dela continua contando
+        self.assertIn("drop_tracks:Estrada de Terra", self.keys())
+
+    def test_remove_from_the_card(self):
         self.click("delete:a")
-        self.assertIsNone(self.page.open_id)
-        self.assertEqual(self.song("a").note, "Em ré")            # a pergunta não joga fora o que foi escrito
-        self.assertNotIn("edit:a", self.keys())
+        self.assertFalse({"edit:a", "stage_make:a"} & set(self.keys()))
         self.click("delete_cancel")
         self.assertEqual(len(self.rep.songs()), 2)
         self.click("delete:a")
         self.click("delete_do")
+        self.assertEqual([s.id for s in self.rep.songs()], ["b"])
+
+    def test_remove_from_the_form(self):
+        self.click("edit:a")
+        self.render().fields[1].on_change("Em ré")
+        self.click("delete:a")
+        self.assertEqual((self.page.open_id, self.song("a").note), ("a", "Em ré"))      # não joga fora o que foi escrito
+        self.assertNotIn("save", self.keys())
+        self.click("delete_cancel")
+        self.assertIn("save", self.keys())
+        self.click("delete:a")
+        self.click("delete_do")
+        self.assertIsNone(self.page.open_id)
         self.assertEqual([s.id for s in self.rep.songs()], ["b"])
         self.assertNotIn("add:Estrada de Terra", self.keys())     # não volta como faixa nova
 
     def test_double_click_on_delete_keeps_the_song(self):
         def at(x, y):
             return next(r for r in self.render().regions if r.x0 <= x < r.x1 and r.y0 <= y < r.y1)
-        button = next(r for r in self.render().regions if r.key == "delete:a")
-        x, y = (button.x0 + button.x1) / 2, (button.y0 + button.y1) / 2
-        at(x, y).action()
-        self.assertEqual(at(x, y).key, "delete_cancel")
+        for form in (False, True):
+            with self.subTest(form=form):
+                if form:
+                    self.click("edit:a")
+                button = next(r for r in self.render().regions if r.key == "delete:a")
+                x, y = (button.x0 + button.x1) / 2, (button.y0 + button.y1) / 2
+                at(x, y).action()
+                self.assertEqual(at(x, y).key, "delete_cancel")
+                at(x, y).action()
+
+    def test_cards_side_by_side(self):
+        """Quantos cabem em cada largura, e o quadro no lugar do cartão, sem deixar buraco."""
+        for i in range(5):
+            self.rep.put(Song(f"n{i}", f"Outra {i}"))
+        def edits(width):
+            return [(r.y0, r.x0) for r in self.render(width).regions if r.key.startswith("edit:")]
+        for width, cols in ((782, 2), (882, 2), (1042, 2), (1842, 4)):
+            with self.subTest(width=width):
+                self.assertEqual(sum(y == edits(width)[0][0] for y, _x in edits(width)), cols)
+        order = [r.key for r in self.render().regions if r.key.startswith("edit:")]
+        self.click(order[3])                                      # o segundo da segunda linha
+        r = self.render()
+        save = next(g for g in r.regions if g.key == "save")
+        above = [g.key for g in r.regions if g.key.startswith("edit:") and g.y0 < save.y0]
+        below = [g.key for g in r.regions if g.key.startswith("edit:") and g.y0 > save.y0]
+        self.assertEqual((above, below), (order[:2], [order[2], *order[4:]]))
 
     def test_new_song_by_hand(self):
         self.click("new")
         self.assertFalse([k for k in self.keys() if k.startswith("delete:") and k not in ("delete:a", "delete:b")])
+        self.assertFalse({"new", "add_tracks"} & set(self.keys()))
         self.playing(preset="Solo com Eco")
-        self.click("add_presets")
+        self.click("stage_use_now")
         self.render().fields[0].on_change("Nova")
         self.page.focus_field(None)                               # parou de digitar
         self.assertEqual(len(self.rep.songs()), 2)                # só vira música ao guardar
@@ -386,6 +481,19 @@ class RepertoirePageTest(Page):
             self.page.open_id = "a"
             self.render()
             self.assertEqual([c.args[5] for c in lit.call_args_list], ["save"])
+            lit.reset_mock()
+            self.state = None
+            self.rep.put(replace(self.song("a"), stage=Setup("Riff Pesado")))
+            self.render()
+            self.assertEqual([c.args[5] for c in lit.call_args_list], ["save"])
+            lit.reset_mock()
+            self.page.open_id = None                              # nada aberto: a última música espera com o botão aceso
+            self.render()
+            self.assertEqual([c.args[5] for c in lit.call_args_list], ["hero:stage_button"])
+            lit.reset_mock()
+            self.page._new_song()                                 # o quadro da nova toma o lugar do palco
+            self.render()
+            self.assertEqual([c.args[5] for c in lit.call_args_list], ["save"])
 
     def test_new_song_left_without_a_name(self):
         self.click("new")
@@ -393,8 +501,8 @@ class RepertoirePageTest(Page):
         self.assertEqual(len(self.rep.songs()), 2)                # vazia: nada a guardar
         self.click("new")
         self.playing(preset="Solo com Eco")
-        self.click("add_presets")
-        self.page.flush()                                         # fechou a janela: o preset ligado não se perde
+        self.click("stage_use_now")
+        self.page.flush()                                         # fechou a janela: o preset escolhido não se perde
         self.assertEqual({s.name for s in self.rep.songs()}, {"Estrada de Terra", "Maré Alta", "Sem nome"})
 
     def test_new_song_gets_the_track_name(self):
@@ -411,16 +519,40 @@ class RepertoirePageTest(Page):
 
     def test_draws_everywhere(self):
         long = "Um Nome de Faixa Bem Comprido que Não Cabe na Linha de Jeito Nenhum (Versão 2)"
-        self.rep.put(Song("c", long, tracks=(long, "Outra"), presets=tuple(f"{long} {i}" for i in range(4))))
+        stage = Setup(f"{long} 0", rf"D:\Faixas\{long}.mp3", "", 80, -2, REPEAT_PART, 15, 30)
+        self.rep.put(Song("c", long, tracks=(long, "Outra"), presets=tuple(f"{long} {i}" for i in range(4)), stage=stage))
         self.playing(long)
-        self.page.open_id = "c"
         for lang in ("pt", "en"):
-            for width, scale in ((782, 1.0), (882, 1.25), (1042, 1.5), (1842, 1.0), (882, 2.0)):
-                with self.subTest(lang=lang, width=width, scale=scale):
+            for width, scale, open_id in ((782, 1.0, "c"), (782, 1.0, None), (882, 1.25, "c"), (1042, 1.5, None), (1842, 1.0, "c"),
+                                          (882, 2.0, None)):
+                self.page.open_id = open_id
+                with self.subTest(lang=lang, width=width, scale=scale, open_id=open_id):
                     r = self.render(width, scale, lang)
                     self.assertEqual(r.image.size, (round(width * scale), round(r.height * scale)))
                     for x0, y0, x1, y1 in ((b.x0, b.y0, b.x1, b.y1) for b in r.regions):
                         self.assertTrue(0 <= x0 < x1 <= width and 0 <= y0 < y1 <= r.height)
+
+    def test_a_long_name_is_not_cut_early(self):
+        """No palco, duas linhas antes das reticências; na pergunta, o corte é no nome, e o "?" fica."""
+        drawn, real = [], K.Painter.text
+        def text(p, x, top, s, style, anchor="l", max_w=None, color=None):
+            drawn.append(p.fit(s, style, max_w) if max_w is not None else s)
+            return real(p, x, top, s, style, anchor, max_w, color)
+        name = "Uma Canção de Nome Bem Comprido"
+        self.rep.put(replace(self.song("a"), name=name))
+        with mock.patch.object(K.Painter, "text", text):
+            self.render()
+            two = [s for s in drawn if s and s != name and s in name and len(s) > 8]
+            self.assertEqual(" ".join(two), name)
+            self.rep.put(replace(self.song("a"), name=name * 3))
+            for form in (False, True):
+                self.page.open_id = "a" if form else None
+                self.page._ask_remove("a")
+                drawn.clear()
+                self.render()
+                ask = next(s for s in drawn if s.startswith("Apagar \"Uma"))
+                self.assertTrue(ask.endswith("…\"?"), ask)
+                self.page._ask_remove(None)
 
     def test_dates(self):
         t = Translator("pt")
@@ -430,7 +562,7 @@ class RepertoirePageTest(Page):
 
 
 class WindowTest(Page):
-    def test_write_in_the_window(self):
+    def open_window(self) -> tuple[tk.Tk, MainWindow]:
         root = tk.Tk()
         root.withdraw()
         self.addCleanup(root.destroy)
@@ -438,12 +570,56 @@ class WindowTest(Page):
         self.addCleanup(lambda: win.alive and win.close())
         root.update()
         win.render_page()
+        return root, win
+
+    def test_double_click_does_not_reach_what_comes_next(self):
+        """"Guardar" fecha o quadro, e a página se rearruma: o segundo clique não pode cair no botão de outra música."""
+        self.rep.put(replace(self.song("b"), stage=Setup("Clean Cristalino")))
+        _root, win = self.open_window()
+        hit = lambda key: next(r for r in win._page.regions if r.key == key)
+        press = lambda x, y: win._view_press(mock.Mock(x=x, y=y))
+        at = lambda r: (round((r.x0 + r.x1) / 2 * win.scale), round((r.y0 + r.y1) / 2 * win.scale))
+        press(*at(hit("edit:a")))
+        self.assertEqual(self.page.open_id, "a")
+        win.render_page()
+        same = at(hit("save"))
+        press(*same)
+        self.assertIsNone(self.page.open_id)
+        did = mock.Mock()
+        win._page = replace(win._page, regions=[K.Region(0, 0, 9999, 9999, did, "stage_button:b")])
+        press(*same)
+        did.assert_not_called()
+        press(same[0] + 40, same[1])                              # em outro lugar, é outro clique
+        did.assert_called_once_with()
+        press(same[0] + 40, same[1])                              # e o mesmo botão atende todos ("+" várias vezes)
+        self.assertEqual(did.call_count, 2)
+        win._last_press = (None, 0.0, 0, 0)
+        press(*same)
+        self.assertEqual(did.call_count, 3)
+
+    def test_the_form_opens_in_sight(self):
+        """O cartão pode estar no fim da janela: o quadro dele, bem mais alto, abre onde dá para ver."""
+        for i in range(12):
+            self.rep.put(Song(f"n{i}", f"Outra {i}"))
+        root, win = self.open_window()
+        order = [r.key for r in win._page.regions if r.key.startswith("edit:")]
+        next(r for r in win._page.regions if r.key == order[-1]).action()
+        end = time.time() + 2
+        while win.view.canvasy(0) == 0 and time.time() < end:
+            root.update()
+        top = win.view.canvasy(0) / win.scale
+        y0, y1 = self.page._form_at
+        self.assertTrue(top <= y0 and y1 <= top + win.view.winfo_height() / win.scale + 1, (top, y0, y1))
+
+    def test_write_in_the_window(self):
+        root, win = self.open_window()
         self.page._new_song()
         root.update()
         key = f"name:{self.page.open_id}"
         entry = win._entries[key]
         # o cursor já está no nome; `page.focused` só muda se a janela estiver na frente das outras
         self.assertEqual(str(win.win.focus_lastfor()), str(entry.widget))
+        entry.widget.event_generate("<FocusIn>")                  # atrás das outras, a janela não recebe o foco de verdade
         entry.widget.insert(0, "Escrita na Janela")
         root.update()
         self.assertNotIn("Escrita na Janela", {s.name for s in self.rep.songs()})

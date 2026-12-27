@@ -81,6 +81,11 @@ class PainterTest(unittest.TestCase):
         self.assertTrue(K.ARCHIVO.exists())
         self.assertTrue((K.ARCHIVO.parent / "OFL.txt").exists())   # a licença vai junto
 
+    def test_wrap_keeps_a_number_with_its_unit(self):
+        p, style = K.Painter(10, 10, 1.0), K.Style(13, 600)
+        w = p.measure("velocidade em 80", style) + 2              # cabe o número, mas não o "%"
+        self.assertEqual(p.wrap("velocidade em 80\u00a0%", style, w), ["velocidade em", "80\u00a0%"])
+
     def test_segmented_regions(self):
         p = K.Painter(400, 60, 1.0)
         clicked = []

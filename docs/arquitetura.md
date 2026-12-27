@@ -137,7 +137,7 @@ O caminho depende do Guitar Rig:
   antes do seguinte. Velocidade, tom e trecho ficam para a pessoa.
 - **Vídeo:** abre no navegador, por último.
 
-A página lê o `Stage.status` enquanto ele roda. No fim, se falhou ou falta ajustar algo, o `app` manda um aviso do Windows,
+A página lê o `Stage.status` enquanto ele roda, e o recado aparece no cartão da música e no palco do alto. No fim, se falhou ou falta ajustar algo, o `app` manda um aviso do Windows,
 porque o Guitar Rig está na frente da janela.
 
 Sem faixa no Tape Deck, nada na tela diz que música é. O `Stage.playing` guarda a que o programa deixou pronta, e o tempo é dela

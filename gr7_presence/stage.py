@@ -20,7 +20,7 @@ import traceback
 import webbrowser
 import winreg
 from ctypes import wintypes
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable
 
@@ -52,6 +52,7 @@ class Status:
     state: str
     text: str
     left: tuple[str, ...] = ()             # "speed", "pitch" e "part"
+    at: float = field(default_factory=time.time, compare=False)
 
 
 @dataclass(frozen=True)
@@ -154,10 +155,15 @@ def status_text(status: Status, setup: Setup, t: Translator) -> str:
         return f"{t('stage_err_track')} {t(status.text)}"
     if not status.left:
         return t(status.text)
+    return t("stage_done_left", items=left_text(status, setup, t))
+
+
+def left_text(status: Status, setup: Setup, t: Translator) -> str:
+    """"velocidade em 80 %, tom em −2": o que ficou para ajustar à mão."""
     says = {"speed": lambda: t("stage_left_speed", n=setup.speed), "pitch": lambda: t("stage_left_pitch", n=signed(setup.pitch)),
             "part": lambda: t("stage_left_part", start=clock(setup.start), end=clock(setup.end)) if setup.end > setup.start
             else t("stage_left_from", start=clock(setup.start))}
-    return t("stage_done_left", items=", ".join(says[part]() for part in status.left))
+    return ", ".join(says[part]() for part in status.left)
 
 
 def signed(n: int) -> str:

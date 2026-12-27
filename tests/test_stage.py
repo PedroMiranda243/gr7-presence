@@ -195,7 +195,7 @@ class OpenTest(StageCase):
         status = self.run_stage(song)
         self.assertEqual(status.left, ("pitch", "part"))
         self.assertEqual(status_text(status, song.stage, Translator("pt")),
-                         "Palco pronto. Falta ajustar à mão no Tape Deck: tom em −2, repetir de 1:05 a 1:30.")
+                         "Palco pronto. Falta ajustar à mão no Tape Deck: tom em\u00a0−2, repetir de 1:05 a 1:30.")
         self.window.deck_reads = (80, 0)                            # sobrou da música anterior
         self.assertEqual(self.run_stage(self.song(file=str(self.track))).left, ("speed",))
 

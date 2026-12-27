@@ -13,13 +13,13 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 - **Repertório: as suas músicas e quanto tempo você passou em cada uma.** É uma página nova, que vem desligada; ligue nela
   mesma ou em **Ajustes › Extras**. O programa pega o nome da faixa aberta no Tape Deck e soma o tempo dela. Com 5
   minutos aberta, a faixa aparece para você adicionar ou ignorar.
-  - Cada música tem a situação (aprendendo ou pronta), uma anotação e os presets que você liga a ela. Os botões **Editar** e
-    **Apagar** ficam na própria linha da música.
+  - Cada música é um cartão, com o tempo de prática, a situação (aprendendo ou pronta), o preset e a backing track dela. Os
+    botões **Editar** e **Apagar** ficam no próprio cartão. Dá para guardar também uma anotação.
   - Duas versões da mesma faixa (a normal e a mais lenta, por exemplo) podem ser uma música só.
   - Toca sem faixa? Crie a música em **Nova música** e ligue um preset: sem faixa aberta, o tempo com ele conta para ela.
   - O tempo é com a faixa **aberta**: o programa não sabe se ela está tocando. E só conta a partir do dia em que você ligar.
-  - **Deixar palco pronto.** Em **Editar**, escolha o preset e a backing track da música: um arquivo do seu PC ou o link
-    de um vídeo. Depois, um clique em **Deixar palco pronto** abre o Guitar Rig já com os dois. Com ele aberto, o programa
+  - **Deixar palco pronto.** Em **Montar o palco** ou em **Editar**, escolha o preset e a backing track da música: um arquivo
+    do seu PC ou o link de um vídeo. Depois, um clique em **Deixar palco pronto** abre o Guitar Rig já com os dois. Com ele aberto, o programa
     troca o preset e a faixa ali mesmo, sem fechar nada.
     - Com um arquivo, dá para guardar também a velocidade, o tom e o trecho que repete. Eles entram sozinhos quando o Guitar
       Rig está fechado. Com ele aberto, o programa avisa o que falta ajustar.

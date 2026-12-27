@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import time
 import tkinter as tk
 import tkinter.font as tkfont
 from typing import Callable
@@ -32,6 +33,7 @@ RAIL_W = 78
 ITEM_H = 10 + 20 + 6 + 10.5 + 8
 REFRESH_MS = 10_000
 WHEEL_STEP = 60            # pixels lógicos por clique da roda do mouse
+DOUBLE_CLICK = 0.5         # segundos entre os dois cliques de um duplo clique, o padrão do Windows
 RAIL_LABEL = K.Style(10.5, 600, K.ICON_OFF, line=1.0)
 MENU_ITEM_H = 32
 TRANSPARENT = "#010203"    # cor que o Windows deixa transparente na lista de opções (cantos redondos)
@@ -216,6 +218,7 @@ class MainWindow:
         self._thumb_h = 0
         self._jobs: dict[str, str] = {}
         self._kb: tuple[str, str] | None = None   # controle com o foco do teclado: (área, chave)
+        self._last_press: tuple[str | None, float, int, int] = (None, 0.0, 0, 0)     # o último clique: em quê, quando e onde
         for p in pages:
             p.on_change = self.request_render
             p.host = self
@@ -431,6 +434,11 @@ class MainWindow:
             self._focus_target(("entry", key))
             entry.widget.icursor("end")
 
+    def reveal(self, y0: float, y1: float) -> None:
+        """Rola a página até mostrar o que abriu nela, se estiver fora da vista."""
+        if self._page:
+            self._scroll_to(y0, y1)
+
     def field_focus(self, key: str | None) -> None:
         handler = getattr(self.page, "focus_field", None)
         if handler:
@@ -592,6 +600,11 @@ class MainWindow:
         self._kb = None         # com o mouse, o contorno do teclado some
         self._draw_ring()
         region = self._page_region(event)
+        key, now = region.key if region else None, time.monotonic()
+        last_key, last_at, x, y = self._last_press
+        if last_key and key != last_key and now - last_at < DOUBLE_CLICK and max(abs(event.x - x), abs(event.y - y)) < 5:
+            return              # o segundo clique de um duplo clique: a página mudou, e ele cairia em outro botão
+        self._last_press = (key, now, event.x, event.y)
         if not region:
             return
         if region.drag:

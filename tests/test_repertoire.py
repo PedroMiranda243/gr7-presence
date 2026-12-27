@@ -251,7 +251,7 @@ class LoopTest(unittest.TestCase):
         for status in (Status("a", DONE, "stage_done"), Status("a", DONE, "stage_done", ("speed",)),
                        Status("a", FAILED, "stage_err_open"), Status("outra", FAILED, "stage_err_open")):
             self.app.stage.on_end(status)
-        self.assertEqual(notes, [("Palco pronto.", "Palco pronto. Falta ajustar à mão no Tape Deck: velocidade em 80 %."),
+        self.assertEqual(notes, [("Palco pronto.", "Palco pronto. Falta ajustar à mão no Tape Deck: velocidade em 80\u00a0%."),
                                  ("O palco não ficou pronto", "O Guitar Rig não abriu.")])
 
     def test_names_never_reach_the_log(self):

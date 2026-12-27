@@ -82,14 +82,14 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `stage.py` | O palco pronto: abrir o Guitar Rig já com o preset e a faixa de uma música, ou trocar com ele aberto, passo a passo, numa thread; a cópia do estado e de quem é o tempo sem faixa | Montar o arquivo (`gr7_edit.py`), clicar (`gr7_window.py`), desenhar |
 | `gr7_edit.py` | Monta um `LastEditBuffer.tle` com outro preset e uma faixa, sem ler nem gravar arquivo | Decidir quando usar |
 | `gr7_window.py` | Os cliques na janela do Guitar Rig aberto, cada passo conferido na tela | Decidir o que carregar |
-| `stage_view.py` | O palco pronto na página Repertório: o botão, os recados e a parte "Palco" das opções | Mexer no Guitar Rig |
+| `stage_view.py` | O palco pronto na página Repertório: o que cada música abre, os recados e a metade "O palco" do quadro | Mexer no Guitar Rig |
 | `reminders.py` | Os avisos dos Extras: quando avisar (resumo da semana, lembrete da meta e de descanso), os textos e o que já foi avisado, em `dados\avisos.json` | Mandar o aviso (`app.on_note`) |
 | `achievements.py` | O catálogo das conquistas, a conta a partir das sessões, os pontos e o registro em `dados\conquistas.json` | Desenhar, avisar ou falar com o Discord |
 | `achievement_view.py` | O que se mostra de uma conquista: nome com nível, números, cor da medalha, as frases do aviso, do cartão do Discord e do destaque do Painel | Desenhar, mandar o aviso ou falar com o Discord |
 | `main_window.py` | A janela principal: barra lateral, rolagem, cliques, barra de título escura | Desenhar o conteúdo das páginas |
 | `dashboard_page.py` | A página Painel: o preset no palco, o cartão no perfil agora, meta e conexões | Decidir o cartão (lê `app.showing`) |
 | `stats_page.py` | A página Estatísticas, desenhada numa imagem, com a linha de 5 conquistas, as músicas mais tocadas e a anotação de cada sessão | Calcular os números (`stats.py`) |
-| `repertoire_page.py` | A página Repertório: ligar, a música aberta agora, as faixas novas e as músicas, com as opções de cada uma na própria lista | Somar o tempo (`repertoire.py`) |
+| `repertoire_page.py` | A página Repertório: ligar, a música aberta agora no palco, as faixas novas, um cartão por música e o quadro de editar | Somar o tempo (`repertoire.py`) |
 | `achievements_page.py` | A página Conquistas: o nível de músico, uma medalha por conquista, a linha do tempo; e as medalhas da linha das Estatísticas | Calcular as conquistas (`achievements.py`) |
 | `settings_page.py` | A página Ajustes: as opções do `config.json` e a prévia do cartão | Montar o cartão (usa `presence.py`) |
 | `ui_kit.py` | Cores, fontes e peças da direção "Palco", desenhadas com o Pillow | Usar o Tkinter |
@@ -256,6 +256,11 @@ parte com `grab_set`, e o Tk manda para ela todo clique na janela do programa. O
 janela da lista, não ao desenho dentro dela, e com o x e o y do evento zerados. Até a 1.4.2 o clique era
 tratado só no desenho, e o clique fora se perdia. Trate o clique na janela da lista, pelas coordenadas
 de tela (`x_root`, `y_root`). O `MenuTest` de `tests/test_main_window.py` gera esse clique.
+
+**O duplo clique aperta o botão seguinte.** Muita gente dá dois cliques em tudo. Se o primeiro muda a página, o segundo cai no que
+apareceu no mesmo lugar: "Guardar" fecha o quadro da música, e ali embaixo pode ficar o "Apagar" ou o "Deixar palco pronto" de outra. O
+`_view_press` do `main_window.py` ignora o segundo clique no mesmo ponto se ele cairia num botão diferente. O botão que pede confirmação
+ainda põe "Cancelar" onde estava, para quem clica mais devagar.
 
 **"Hoje" não é `date.today()`.** O dia de prática vira de madrugada (`day_turn_hour`, 4 h por padrão): à 1 h
 da manhã, "hoje" ainda é ontem. Para meta, sequência, gráfico e conquistas de dias, use `Stats.today()`,

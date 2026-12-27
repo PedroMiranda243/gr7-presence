@@ -394,8 +394,9 @@ espaço de cada dia.
 Nas Estatísticas, com o repertório ligado, "Músicas mais tocadas" e "Amplificadores" dividem uma linha, e "Sessões
 recentes" ocupa a de baixo inteira. Desligado, "Amplificadores" e "Sessões recentes" dividem a última linha.
 
-No Repertório, a lista de músicas vira duas colunas a partir de 1400 px de conteúdo (tela cheia).
-Com menos do que isso, os botões e as colunas não deixam espaço para o nome.
+No Repertório, os cartões das músicas ficam lado a lado: quantos couberem com 350 px ou mais, e nunca menos de 2 (dois de 860 a
+1120 px de janela, quatro em 1920). O quadro de uma música aberta usa a largura toda e entra no começo da linha em que estava o cartão
+dela, para não deixar um buraco no meio.
 
 Na página Conquistas, os grupos ficam em linhas de 5 medalhas, sem quebrar um grupo; grupos pequenos
 dividem a linha (Meta com Horários). Em cada linha, a medalha tem a mesma largura em todos os painéis.
@@ -449,13 +450,14 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
 - **Shape:** cantos de 10 (secundário, 34 de altura) e 11 (principal, 38 de altura).
 - **Primary:** degradê horizontal âmbar → laranja, texto on-accent em 13,5/700. Um por tela (Atualizar
   agora; o botão final da primeira abertura; no Repertório, "Guardar" com uma música aberta e, sem nenhuma, "Adicionar" da
-  faixa nova no palco).
+  faixa nova ou "Deixar palco pronto" da última música, os dois no palco).
 - **Secondary:** btn com contorno btn-line, texto 13/600, 14 px de respiro. O botão do palco (Pausar)
   usa a mesma forma num tom um pouco mais escuro (btn-stage) e pode ter ícone de 13 px e a seta da lista.
 - **Ação de uma linha:** o que dá para fazer com um item da lista (Editar, Apagar, Anotar, Adicionar) é um botão secundário com
   o nome da ação, na ponta da linha. Nunca só um ícone, nem a linha inteira clicável: a setinha ao lado do tempo foi
   confundida com uma lista de opções. A seta `down` fica só em quem abre uma lista ("Adicionar faixa").
-- **Apagar:** a pergunta toma o lugar da linha, com "Cancelar" onde estava o "Apagar", para um clique duplo não apagar.
+- **Apagar:** a pergunta toma o lugar do cartão (ou do pé do quadro), com "Cancelar" onde estava o "Apagar", para um clique duplo
+  não apagar. Além disso, a janela ignora o segundo clique de um duplo clique quando a página mudou e ele cairia em outro botão.
 - **Hover / Focus:** não há hover desenhado nos botões da página; o cursor vira mão. O foco do teclado é
   o contorno âmbar (ver Navegação).
 - **Disabled:** o degradê do principal é apagado a 45 % sobre o fundo (`update_page.py`).
@@ -489,18 +491,24 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   embaixo, o botão secundário "Ver conquistas" (btn-stage). Some quando a página Conquistas abre.
 - **Palco das Conquistas:** à esquerda, o nível de músico (Archivo 44), os pontos, a barra de 10 px até o
   próximo nível (degradê aceso) e as marcas; à direita, a mais recente num painel de 250 px.
-- **Palco do Repertório:** 158 de altura. O que está contando agora ("Aberta agora no Tape Deck", com o ponto verde), o nome
-  em Archivo 46 (38 se não couber) e o tempo; à direita, numa coluna de 210 px, os presets da música em pílulas ou, com
-  uma faixa nova aberta, "Adicionar" e "Ignorar". Sem nada aberto, a última música, com a luz apagada.
-- **Música (linha):** 58 de altura, o nome (14/600) sobre os presets (12,5, muted), a situação (ponto âmbar = aprendendo,
-  `check` verde = pronta), quando foi a última vez ("aberta agora" em verde), o tempo e os botões "Editar" e "Apagar". As
-  colunas têm título (Situação, Última vez, Tempo tocado; Label, 24 de altura). "Editar" abre as opções na própria lista,
-  num fundo stage de raio 12, com os rótulos numa coluna de 104 px e "Guardar" no fim.
-- **Palco pronto (provisório, até a rodada do visual do Repertório):** embaixo da linha da música, o botão secundário "Deixar
-  palco pronto" e, à direita, o que ele abre (13, muted) ou o recado do momento (13/600): âmbar trabalhando, verde pronto,
-  brasa no erro, texto na pergunta, com "Trocar" e "Cancelar" no lugar do botão. Trabalhando, todos esses botões ficam
-  apagados. Nas opções, a parte "Palco" vem depois de um fio: a busca do preset com até 6 botões, o arquivo ou o link, os
-  botões "−" e "+" da velocidade e do tom, e a repetição em abas pequenas.
+- **Palco do Repertório:** 172 de altura; cresce se o recado for comprido. À esquerda, o que está contando agora ("Aberta agora",
+  com o ponto verde), o nome em Archivo 46 (menor, ou em duas linhas de 24, se não couber) e o tempo. À direita, numa coluna de 268 px, o que o botão abre e
+  "Deixar palco pronto" ou, com uma faixa nova aberta, "Adicionar" e "Ignorar". Sem nada aberto, a última música, com a luz
+  apagada e o botão aceso. Com a página em "Nova música", o quadro toma o lugar do palco.
+- **Música (cartão):** panel, raio 16, 18 de respiro, 184 de altura (todos da linha têm a do mais alto). O nome (Archivo 700, 18;
+  15 ou reticências se não couber), a situação à direita (ponto âmbar = aprendendo, `check` verde = pronta), "3 h 20 de prática ·
+  ontem" (12, muted), o que o palco abre e, no pé, "Deixar palco pronto" à esquerda e "Editar" e "Apagar" à direita. A música aberta
+  agora tem a luz do palco e "aberta agora" em verde. Sem palco escolhido, "Montar o palco" abre o quadro.
+- **O que o palco abre:** duas linhas de ícone (16; o `amp`, 19; âmbar) e texto (13): `amp` e o preset; `note` e o arquivo, com os ajustes ao
+  lado em muted ("80 % · tom −2"), ou `play` e "Vídeo do YouTube". O que falta fica em faint ("Sem faixa"). Se os ajustes não
+  cabem ao lado do nome, descem para uma linha deles.
+- **Recados do palco pronto (13/600):** trabalhando, em âmbar, no lugar dos botões (e os outros "Deixar palco pronto" ficam
+  apagados); a pergunta em text, com "Trocar" e "Cancelar"; o erro em brasa, no lugar das duas linhas, com "Editar" ou "Tentar de
+  novo" e "Fechar"; "Palco pronto." em verde, por 20 s; o que falta ajustar em âmbar, no palco do alto, por até 10 min.
+- **Quadro da música:** o que "Editar" e "Nova música" abrem, com 24 de respiro. Duas metades com um fio no meio: "A música" (nome,
+  situação, anotação) e "O palco" (preset, backing track, velocidade, tom, repetir). Rótulo em cima do campo (12,5/600, muted).
+  Embaixo, "Também contam tempo" (as outras faixas e presets da música) e o pé, com "Apagar música" à esquerda e "Guardar" à
+  direita. Ele abre sempre à vista: a página rola até ele.
 - **Sessão recente (linha):** 48 de altura, com o dia (muted), o preset a partir de 142 px, o tempo e o botão "Anotar"
   ("Editar", se já há anotação). A anotação fica embaixo do preset (13, text-lead). Num painel com menos de 520 px por
   dentro, a sessão tem duas linhas (o preset e, embaixo, o dia e o tempo; 54 de altura) e a anotação usa a largura toda. O

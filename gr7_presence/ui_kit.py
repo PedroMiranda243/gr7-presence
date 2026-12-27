@@ -564,11 +564,12 @@ class Painter:
         return text.rstrip() + "…"
 
     def wrap(self, text: str, style: Style, max_w: float) -> list[str]:
-        """Quebra em linhas que cabem em `max_w`; um \n no texto força a quebra."""
+        """Quebra em linhas que cabem em `max_w`; um \n no texto força a quebra, e um espaço que não quebra (\\u00a0) segura as
+        duas palavras juntas."""
         lines: list[str] = []
         for part in text.split("\n"):
             line = ""
-            for word in part.split():
+            for word in filter(None, part.split(" ")):
                 trial = f"{line} {word}".strip()
                 if line and self.measure(trial, style) > max_w:
                     lines.append(line)
