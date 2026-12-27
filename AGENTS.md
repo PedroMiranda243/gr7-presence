@@ -69,7 +69,8 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `app.py` | O loop: decide o estado atual e quando atualizar o Discord | Ler arquivo do Guitar Rig diretamente |
 | `detector.py` | Acha o Guitar Rig aberto (programa ou VST3 numa DAW) | Saber qual preset está carregado |
 | `gr7_state.py` | Lê `.tle` e `.ngrr` e devolve um `PresetInfo` | Acessar a janela, falar com o Discord |
-| `live.py` | Captura a janela, OCR, rack vazio, faixas do Tape Deck | Decidir o que mostrar |
+| `live.py` | Captura a janela, OCR, rack vazio, faixas do Tape Deck e se elas tocam | Decidir o que mostrar |
+| `tape.py` | Quais faixas abertas valem agora: a que toca ou a que parou há menos de 5 minutos | Olhar a janela |
 | `preset_library.py` | Índice dos presets de fábrica e do usuário, casamento de nomes do OCR | OCR |
 | `presence.py` | Monta os cartões e o payload, com os limites do Discord | Rede, estado |
 | `discord_ipc.py` | Pipe local do Discord (handshake, `SET_ACTIVITY`) | Montar texto |
@@ -292,6 +293,10 @@ conteúdo: um campo com o tipo errado dá erro em toda volta do loop, então `cl
 dela. O nome só sai do `live.py` para as `sessions` com o repertório ligado (`PresenceApp._playing_songs`), e nem ele nem
 o conteúdo do `repertorio.json` entram numa mensagem de erro. O `stage.py` registra só o tipo do erro: a mensagem do Python
 costuma trazer o caminho da faixa. O `test_names_never_reach_the_log` confere.
+
+**Faixa aberta não é faixa tocando.** O Guitar Rig segura o arquivo da faixa até a pessoa trocar por outra, e reabre a última sozinho.
+Quem diz que ela toca é o botão "Pre" da barra (âmbar), e quem decide o que vale é o `tape.py`: não use `loaded_tracks` direto para o
+perfil nem para o tempo. O lugar do botão muda com o zoom do Guitar Rig, a escala do Windows e a lista de presets à mostra.
 
 **A música perdeu o tempo que veio do preset.** O tempo por faixa é gravado pelo nome da faixa e só vira tempo de música ao
 ler: juntar ou soltar uma faixa leva o tempo junto. O tempo por preset é o contrário, gravado já com o id da música: um

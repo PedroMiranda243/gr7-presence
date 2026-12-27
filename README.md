@@ -16,7 +16,7 @@ Mostra no seu perfil do Discord que você está tocando no **Guitar Rig 7**, com
 | Prática | 🎸 Auto Rhythm | ⏱ Hoje 1h12 · 🔥 5 dias seguidos | 🔥 total de horas e sessões |
 | Conquista | 🎸 Auto Rhythm | 🏆 Conquista: Maratona (Ouro) | 🏆 troféu: o que você fez |
 
-O cartão de backing track só aparece quando há uma faixa aberta no Tape Deck, e o da conquista, por 24 horas depois de uma conquista nova. O cronômetro ("há 01:23:45") conta desde a hora em que o Guitar Rig foi aberto.
+O cartão de backing track só aparece quando há uma faixa tocando no Tape Deck (ou pausada há menos de 5 minutos), e o da conquista, por 24 horas depois de uma conquista nova. O cronômetro ("há 01:23:45") conta desde a hora em que o Guitar Rig foi aberto.
 
 ## ⬇️ Baixar
 
@@ -46,10 +46,10 @@ Precisa de Windows 10 ou 11, do Guitar Rig 7 e do Discord desktop (o Discord no 
 - **Detecção automática.** Aparece no Discord quando o Guitar Rig 7 abre e some quando ele fecha.
 - **Preset ao vivo.** A cada 5 segundos, o programa captura a janela do Guitar Rig (funciona mesmo atrás de outras janelas) e lê o nome do preset com o OCR do Windows. O nome é conferido com a biblioteca de presets (os de fábrica e os seus, em Documentos), e de lá vêm o amplificador, a cadeia de efeitos, as tags e o autor. Com o Guitar Rig minimizado, fica o último preset lido.
 - **Rack vazio e timbre montado do zero.** Depois de um "Clear Rack", o perfil mostra "🎛️ Rack vazio" e, quando você acrescenta componentes, "🎛️ Timbre próprio", até carregar outro preset.
-- **Backing track.** Mostra a faixa aberta no Tape Deck, com o nome limpo: sem "backing track", "w/ vocals" e afins. As gravações temporárias do próprio Tape Deck são ignoradas.
+- **Backing track.** Mostra a faixa que está tocando no Tape Deck, com o nome limpo: sem "backing track", "w/ vocals" e afins. Pausada, ela fica por mais 5 minutos e depois sai, até o próximo play. As gravações temporárias do próprio Tape Deck são ignoradas.
 - **Modo plugin.** Com o Guitar Rig 7 aberto como VST3 numa DAW (REAPER, FL Studio, Ableton, Studio One, Cubase, Bitwig, Cakewalk…), mostra "🎛️ Guitar Rig 7 no REAPER".
 - **Estatísticas de prática.** Gráfico dos últimos 14 dias (ou por semana, ou por mês) com a meta do dia, sequência de dias seguidos 🔥 (vale a partir de 5 min por dia), recorde, as conquistas mais recentes, calendário dos dias tocados, presets e amps mais usados e as sessões recentes, com uma anotação em cada uma se você quiser. Tudo fica no seu PC.
-- **Repertório.** Opcional: quanto tempo você passou em cada música, contado pela faixa aberta no Tape Deck ou por um preset ligado a ela, com a situação (aprendendo ou pronta), uma anotação e as mais tocadas nas Estatísticas. Vem desligado, e os nomes ficam só no seu PC.
+- **Repertório.** Opcional: quanto tempo você passou em cada música, contado pela faixa que toca no Tape Deck ou por um preset ligado a ela, com a situação (aprendendo ou pronta), uma anotação e as mais tocadas nas Estatísticas. Vem desligado, e os nomes ficam só no seu PC.
 - **Palco pronto.** No Repertório, escolha o preset e a backing track de cada música (um arquivo ou um vídeo do YouTube) e, na hora de tocar, clique em **Deixar palco pronto**: o Guitar Rig abre já com os dois ou, se já estiver aberto, troca ali mesmo. Só acontece quando você clica, e o programa guarda antes uma cópia de como o Guitar Rig estava.
 - **Conquistas.** São 35, em grupos como Prática, Constância, Timbres e Estúdio. As de níveis vão do Bronze ao Diamante; há também conquistas únicas e 5 secretas, que aparecem com "?" até você destravar. Cada uma soma pontos para o seu nível de músico, e a linha do tempo mostra o dia em que saiu. A conta começa na sua primeira sessão, então o que você já tocou também vale. Quando sai uma nova, vem um aviso do Windows e um cartão no Discord por 24 horas.
 - **Metas e lembretes.** Meta do dia, meta da semana e, para quem ligar em Ajustes › Extras, um resumo semanal, um lembrete da meta na hora escolhida e um lembrete para descansar as mãos.
@@ -87,7 +87,7 @@ Clique com o botão direito no ícone da bandeja, escolha **Abrir o GR7 Presence
 | `activity_type` | `"playing"` | `playing` (Jogando), `listening` (Ouvindo), `watching`, `competing` |
 | `status_display` | `"name"` | O que aparece na lista de membros: `name`, `details` ou `state` |
 | `show_preset` / `show_rack_chain` / `show_tags` | `true` | Nome do preset, cadeia de efeitos, gênero e estilo |
-| `show_backing_track` | `true` | Faixa aberta no Tape Deck |
+| `show_backing_track` | `true` | Faixa que está tocando no Tape Deck |
 | `show_stats` / `show_streak` | `true` | Cartão de prática, sequência de dias |
 | `daily_goal_minutes` | `30` | Meta diária de prática, em minutos (`0` = sem meta) |
 | `weekly_goal_hours` | `0` | Meta da semana, em horas, de domingo a sábado (`0` = sem meta) |

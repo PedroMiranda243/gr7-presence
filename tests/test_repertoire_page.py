@@ -13,6 +13,7 @@ from PIL import Image
 
 from gr7_presence import ui_kit as K
 from gr7_presence.config import Config
+from gr7_presence.detector import Target
 from gr7_presence.gr7_state import PresetInfo
 from gr7_presence.i18n import Translator
 from gr7_presence.main_window import RAIL_W, SIZE, MainWindow
@@ -314,6 +315,10 @@ class RepertoirePageTest(Page):
         self.playing(preset="Clean Cristalino")
         self.assertEqual(kind(), ("preset", "Maré Alta"))
         self.playing(preset="Clean Cristalino", rack="empty")
+        self.assertEqual(kind()[0], "last")
+        self.state = (PresetInfo(name="Clean Cristalino"), Target("standalone", 1, 0.0), [], None)
+        self.assertEqual(kind(), ("preset", "Maré Alta"))
+        self.stage.tape.asleep = frozenset({"b"})                 # a faixa dela está esquecida no Tape Deck: não conta nem pelo preset
         self.assertEqual(kind()[0], "last")
         self.rep.clear()
         self.stats.sessions = []

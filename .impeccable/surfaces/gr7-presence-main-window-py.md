@@ -39,7 +39,7 @@ Diamante; única em âmbar; secreta do brasa ao vermelho); linha do tempo. Nas E
 com 5 medalhas e "Ver todas".
 
 REPERTÓRIO: página aprovada pelo dono do projeto a partir de exemplos (2026-12-26). Vem desligada: um palco explica o que
-ela guarda, com o botão "Ligar o repertório". Ligada: no palco, a música aberta agora no Tape Deck; "Faixas novas" com
+ela guarda, com o botão "Ligar o repertório". Ligada: no palco, a música que toca no Tape Deck (ou parou há menos de 5 minutos); "Faixas novas" com
 "Adicionar" e "Ignorar"; "Suas músicas" da mais recente para a mais antiga, com o filtro Todas, Aprendendo e Prontas. As
 opções da música abrem na própria página, sem outra janela. Nas Estatísticas, com ela ligada, "Músicas mais tocadas" ao lado
 dos amplificadores; a anotação das sessões recentes aparece sempre. Depois de testar, o dono pediu tudo mais visível: as
