@@ -87,7 +87,7 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `reminders.py` | Os avisos dos Extras: quando avisar (resumo da semana, lembrete da meta e de descanso), os textos e o que já foi avisado, em `dados\avisos.json` | Mandar o aviso (`app.on_note`) |
 | `achievements.py` | O catálogo das conquistas, a conta a partir das sessões, os pontos e o registro em `dados\conquistas.json` | Desenhar, avisar ou falar com o Discord |
 | `achievement_view.py` | O que se mostra de uma conquista: nome com nível, números, cor da medalha, as frases do aviso, do cartão do Discord e do destaque do Painel | Desenhar, mandar o aviso ou falar com o Discord |
-| `main_window.py` | A janela principal: barra lateral, rolagem, cliques, o painel que desliza por cima da página, barra de título escura | Desenhar o conteúdo das páginas |
+| `main_window.py` | A janela principal: barra lateral, rolagem, cliques, o painel que desliza por cima da página, a escala do monitor em que ela está, barra de título escura | Desenhar o conteúdo das páginas |
 | `dashboard_page.py` | A página Painel: o preset no palco, o cartão no perfil agora, meta e conexões | Decidir o cartão (lê `app.showing`) |
 | `stats_page.py` | A página Estatísticas, desenhada numa imagem, com a linha de 5 conquistas, as músicas mais tocadas e a anotação de cada sessão | Calcular os números (`stats.py`) |
 | `repertoire_page.py` | A página Repertório: ligar, a música aberta agora no palco, as faixas novas, um cartão por música (com a anotação dela), em páginas, e o quadro de editar | Somar o tempo (`repertoire.py`) |
@@ -242,6 +242,12 @@ medem um tico diferente em cada escala, então ele mede a altura de novo na esca
 as medidas do `ui_kit` são lógicas (as dos exemplos, numa janela de 960 × 640) e o `Painter` multiplica
 pela escala do Windows. Não desenhe com tamanhos fixos em pixels de tela, e confira em mais de uma
 escala (`tests/test_stats_page.py` desenha em 1×, 1,25×, 1,5× e 2×).
+
+**A janela fica pequena no segundo monitor.** Cada monitor pode ter uma escala. O programa é DPI aware por monitor, então o Windows não
+amplia nada: só avisa, e o Tk não muda a janela nem o `winfo_fpixels`, que continua o do monitor principal (medido). Quem acerta é o
+`_check_scale` do `main_window.py`, com a pessoa já tendo soltado a janela. Não guarde a escala fora do `MainWindow.scale`: ela muda com
+a janela aberta. E, ao pedir um tamanho ou lugar novo, chame `update_idletasks()` em seguida: se o `-topmost` mudar antes de o Tk
+aplicar o pedido, ele se perde (medido também).
 
 **A prévia dos Ajustes mostra uma coisa e o Discord outra.** A prévia monta os cartões com as mesmas
 funções que mandam a atividade (`build_cards` e `build_activity`); não escreva uma segunda versão das

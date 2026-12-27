@@ -48,6 +48,9 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 - **A janela abre um pouco mais alta,** para uma página de músicas caber inteira sem rolar. Numa tela pequena, ela se ajusta ao espaço que há.
 
 ### Correções
+- **A janela se ajusta ao monitor em que está.** Com dois monitores em escalas diferentes (100 % e 125 %, por exemplo), ela ficava
+  com os textos e os botões menores do que deviam num deles. Agora ela muda de tamanho sozinha quando você a leva para o
+  outro, e também se você mudar a escala do Windows com ela aberta.
 - A rodinha do mouse não empurra mais a página para baixo quando ela já cabe inteira na janela, o que deixava um vazio em cima.
 - O preset não aparece mais entre colchetes, como "[Nome]", logo depois de abrir o Guitar Rig. Acontecia quando ele tinha sido
   fechado com o som marcado com * (não salvo).

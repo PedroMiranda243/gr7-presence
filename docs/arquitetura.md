@@ -109,7 +109,8 @@ flowchart LR
 ```
 
 As medidas são as dos exemplos aprovados, em pixels lógicos. O `Painter` multiplica pela escala de DPI
-do Windows, e por isso o desenho fica nítido em qualquer escala.
+do Windows, e por isso o desenho fica nítido em qualquer escala. A escala é a do monitor em que a janela
+está: quando ela vai para outro, a janela muda de tamanho e se desenha de novo (`MainWindow._check_scale`).
 
 O que não dá para desenhar fica com o Tkinter: os campos de texto são `tk.Entry` postos por cima do
 desenho do campo (a página devolve onde ficam), a lista de opções é uma janelinha sem borda, e o
