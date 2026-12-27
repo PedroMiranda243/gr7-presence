@@ -112,7 +112,9 @@ do Windows, e por isso o desenho fica nítido em qualquer escala.
 
 O que não dá para desenhar fica com o Tkinter: os campos de texto são `tk.Entry` postos por cima do
 desenho do campo (a página devolve onde ficam), a lista de opções é uma janelinha sem borda, e o
-controle deslizante usa o arrastar do mouse. A página de Ajustes tem ainda um painel fixo à direita (a
+controle deslizante usa o arrastar do mouse. O painel da anotação de uma música vem pronto da página
+(`Rendered.sheet`); a janela só o desliza por cima, redesenhando a cada quadro o pedaço da página que fica
+atrás dele (`ui_kit.sheet_frame`), sem refazer a página. A página de Ajustes tem ainda um painel fixo à direita (a
 prévia), que não rola junto com o formulário.
 
 As opções mudadas na janela são gravadas com `Config.update`, que avisa o loop para reaplicar tudo na

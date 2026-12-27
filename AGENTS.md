@@ -86,10 +86,10 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `reminders.py` | Os avisos dos Extras: quando avisar (resumo da semana, lembrete da meta e de descanso), os textos e o que já foi avisado, em `dados\avisos.json` | Mandar o aviso (`app.on_note`) |
 | `achievements.py` | O catálogo das conquistas, a conta a partir das sessões, os pontos e o registro em `dados\conquistas.json` | Desenhar, avisar ou falar com o Discord |
 | `achievement_view.py` | O que se mostra de uma conquista: nome com nível, números, cor da medalha, as frases do aviso, do cartão do Discord e do destaque do Painel | Desenhar, mandar o aviso ou falar com o Discord |
-| `main_window.py` | A janela principal: barra lateral, rolagem, cliques, barra de título escura | Desenhar o conteúdo das páginas |
+| `main_window.py` | A janela principal: barra lateral, rolagem, cliques, o painel que desliza por cima da página, barra de título escura | Desenhar o conteúdo das páginas |
 | `dashboard_page.py` | A página Painel: o preset no palco, o cartão no perfil agora, meta e conexões | Decidir o cartão (lê `app.showing`) |
 | `stats_page.py` | A página Estatísticas, desenhada numa imagem, com a linha de 5 conquistas, as músicas mais tocadas e a anotação de cada sessão | Calcular os números (`stats.py`) |
-| `repertoire_page.py` | A página Repertório: ligar, a música aberta agora no palco, as faixas novas, um cartão por música e o quadro de editar | Somar o tempo (`repertoire.py`) |
+| `repertoire_page.py` | A página Repertório: ligar, a música aberta agora no palco, as faixas novas, um cartão por música (com a anotação dela) e o quadro de editar | Somar o tempo (`repertoire.py`) |
 | `achievements_page.py` | A página Conquistas: o nível de músico, uma medalha por conquista, a linha do tempo; e as medalhas da linha das Estatísticas | Calcular as conquistas (`achievements.py`) |
 | `settings_page.py` | A página Ajustes: as opções do `config.json` e a prévia do cartão | Montar o cartão (usa `presence.py`) |
 | `ui_kit.py` | Cores, fontes e peças da direção "Palco", desenhadas com o Pillow | Usar o Tkinter |
@@ -265,6 +265,10 @@ projeto. A área nunca é menor que a janela, e o `ScrollTest` gira a rodinha nu
 apareceu no mesmo lugar: "Guardar" fecha o quadro da música, e ali embaixo pode ficar o "Apagar" ou o "Deixar palco pronto" de outra. O
 `_view_press` do `main_window.py` ignora o segundo clique no mesmo ponto se ele cairia num botão diferente. O botão que pede confirmação
 ainda põe "Cancelar" onde estava, para quem clica mais devagar.
+
+**Um desenho por cima da página: os campos de texto furam, e a imagem apagada dá erro.** O `tk.Entry` é uma janela e fica na frente de
+qualquer desenho do `Canvas`: por isso abrir a anotação de uma música fecha o quadro aberto. E, se o `PhotoImage` de um item escondido
+for jogado fora, o próximo `itemconfigure` desse item dá "image doesn't exist": tire a imagem do item junto (`_hide_sheet`).
 
 **"Hoje" não é `date.today()`.** O dia de prática vira de madrugada (`day_turn_hour`, 4 h por padrão): à 1 h
 da manhã, "hoje" ainda é ontem. Para meta, sequência, gráfico e conquistas de dias, use `Stats.today()`,

@@ -499,6 +499,21 @@
           "#E7EEFF"
         ]
       },
+      "sheet-line": {
+        "role": "neutral",
+        "displayName": "Contorno da Anotação",
+        "canonical": "#343A4B",
+        "tonalRamp": [
+          "#060A18",
+          "#1F2434",
+          "#3B4152",
+          "#5A6173",
+          "#7B8296",
+          "#9DA5B9",
+          "#C1C9DE",
+          "#E6EEFF"
+        ]
+      },
       "badge-off": {
         "role": "neutral",
         "displayName": "Conquista Apagada",
@@ -880,6 +895,11 @@
         "purpose": "Só a conquista ganha."
       },
       {
+        "name": "painel-anotacao",
+        "value": "0 8px 24px rgba(0,0,0,0.59)",
+        "purpose": "A anotação de uma música, que desliza por cima do cartão."
+      },
+      {
         "name": "botao-deslizante",
         "value": "0 1px 4px rgba(0,0,0,0.50)",
         "purpose": "O círculo branco do deslizante."
@@ -904,7 +924,12 @@
       {
         "name": "troca-de-imagem",
         "value": "0ms",
-        "purpose": "Toda mudança redesenha e troca a imagem inteira; sem transição."
+        "purpose": "Toda mudança redesenha e troca a imagem inteira; sem transição, menos na anotação de uma música."
+      },
+      {
+        "name": "deslizar-anotacao",
+        "value": "180ms cubic ease-out",
+        "purpose": "O painel da anotação desce e sobe; de uma vez com os \"Efeitos de animação\" do Windows desligados."
       },
       {
         "name": "juntar-pedidos",
@@ -1069,7 +1094,7 @@
       "Don't fazer uma fileira de painéis iguais do mesmo peso como primeira vista.",
       "Don't usar arte, logo ou marca da Native Instruments; o ícone é o pedal de `tools/icone_pedal.py`.",
       "Don't usar as cores do cartão do Discord (card, card-muted, card-button) fora da prévia.",
-      "Don't desenhar com tamanho fixo em pixels de tela nem criar animação."
+      "Don't desenhar com tamanho fixo em pixels de tela nem criar outra animação além da do painel da anotação."
     ]
   }
 }

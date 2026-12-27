@@ -567,6 +567,69 @@ class RepertoirePageTest(Page):
                 self.assertTrue(ask.endswith("…\"?"), ask)
                 self.page._ask_remove(None)
 
+    def test_note_icon_only_on_songs_with_a_note(self):
+        self.assertFalse([k for k in self.keys() if k.startswith("note:")])
+        self.rep.put(replace(self.song("a"), note="Afinação em ré."))
+        self.assertEqual([k for k in self.keys() if k.startswith("note:")], ["note:a"])
+        self.assertIsNone(self.render().sheet)
+        self.click("delete:a")                                    # a pergunta toma o lugar do cartão
+        self.assertNotIn("note:a", self.keys())
+
+    def test_note_opens_over_the_card(self):
+        self.rep.put(replace(self.song("a"), note="Afinação em ré."))
+        self.rep.put(replace(self.song("b"), note="Palhetar para baixo. " * 13))
+        places = [(r.key, r.x0, r.y0) for r in self.render().regions]
+        self.click("note:a")
+        page = self.render()
+        icon, sheet = next(r for r in page.regions if r.key == "note:a"), page.sheet
+        self.assertEqual(sheet.key, icon.key)
+        self.assertTrue(icon.toggle)
+        self.assertTrue(icon.y1 < sheet.y < icon.y1 + 10 and sheet.x < icon.x0 and icon.x1 < sheet.x + sheet.w)
+        self.assertEqual(places, [(r.key, r.x0, r.y0) for r in page.regions])      # os cartões não saem do lugar
+        self.click("note:b")
+        self.assertGreater(self.render().sheet.h, sheet.h)         # do tamanho do texto
+        self.assertEqual(self.render().sheet.key, "note:b")
+        self.click("note:b")
+        self.assertIsNone(self.render().sheet)
+
+    def test_note_of_the_last_card_fits_in_the_page(self):
+        for song_id in ("a", "b"):
+            self.rep.put(replace(self.song(song_id), note="Palhetar só para baixo. " * 11))
+        for scale in (1.0, 1.5):
+            before = self.render(782, scale)
+            last = [r.key for r in before.regions if r.key.startswith("note:")][-1]
+            next(r for r in before.regions if r.key == last).action()
+            page = self.render(782, scale)
+            self.assertGreaterEqual(page.height, page.sheet.y + page.sheet.h + 24)
+            self.assertEqual(page.image.height, round(page.height * scale))
+            self.assertEqual(page.image.width, before.image.width)
+            self.click(last)
+            self.assertEqual(self.render(782, scale).height, before.height)
+
+    def test_note_closes_when_its_card_is_gone(self):
+        self.rep.put(replace(self.song("a"), note="Afinação em ré."))
+        self.click("note:a")
+        self.page.set_filter(READY)
+        self.assertIsNone(self.render().sheet)
+        self.page.set_filter("all")
+        self.assertIsNone(self.render().sheet)                    # voltou à lista, mas não reabre sozinha
+        self.click("note:a")
+        self.rep.put(replace(self.song("a"), note=""))
+        self.assertIsNone(self.render().sheet)
+        self.page.note_open = "a"
+        self.page.on_show()
+        self.assertIsNone(self.page.note_open)
+
+    def test_note_closes_the_form(self):
+        """Os campos de texto ficam por cima de qualquer desenho: com o quadro aberto, eles furariam o painel."""
+        self.rep.put(replace(self.song("a"), note="Afinação em ré."))
+        self.click("edit:b")
+        self.page.type_in("name", "Maré Baixa")
+        self.click("note:a")
+        self.assertIsNone(self.page.open_id)
+        self.assertEqual(self.song("b").name, "Maré Baixa")        # e o que foi digitado fica guardado
+        self.assertEqual(self.render().sheet.key, "note:a")
+
     def test_dates(self):
         t = Translator("pt")
         says = {0: "hoje", 1: "ontem", 2: "há 2 dias", 6: "há 6 dias", 7: "há 1 semana", 13: "há 1 semana", 14: "há 2 semanas",

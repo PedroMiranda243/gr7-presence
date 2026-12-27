@@ -71,6 +71,7 @@ PILL_TEXT = "#E7E3DB"
 BTN_STAGE = "#24262C"       # botão secundário sobre o palco ou a página (Pausar, Mais tarde)
 BTN_STAGE_LINE = "#2C2E34"
 EMPTY_LINE = "#2E3342"      # contorno tracejado do cartão vazio
+SHEET_LINE = "#343A4B"      # contorno do painel que desliza por cima da página, e do botão dele aberto
 BADGE_OFF = "#1C1F29"       # conquista ainda não ganha
 BADGE_ICON = "#2A1206"      # ícone sobre a conquista ganha
 OK_BG = "#122923"           # sinal de pronto na primeira abertura
@@ -241,6 +242,7 @@ ICONS: dict[str, list[tuple]] = {
     "sliders": [("path", "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h12"), ("circle", 15, 6, 2), ("circle", 9, 12, 2), ("circle", 18, 18, 2)],
     "up": [("circle", 12, 12, 9), ("path", "M12 16V8M8.5 11.5 12 8l3.5 3.5")],
     "down": [("path", "m6 9 6 6 6-6")],
+    "fold": [("path", "m6 15 6-6 6 6")],
     "flame": [("path", "M12 21c-3.9 0-7-2.7-7-6.6 0-3.1 2-5 3.5-6.6.3 1.9 1.3 3 2.5 3.4-.4-3.2.8-6.1 3.3-8.2.3 3.4 4.7 5.4 4.7 10.6 0 4.3-3.1 7.4-7 7.4Z")],
     "clock": [("circle", 12, 12, 9), ("path", "M12 7v5l3 2")],
     "target": [("circle", 12, 12, 9), ("circle", 12, 12, 5), ("circle", 12, 12, 1.2)],
@@ -272,6 +274,9 @@ ICONS: dict[str, list[tuple]] = {
     "globe": [("circle", 12, 12, 9), ("path", "M3 12H21"),
               ("path", "M12 3C9.6 5.5 8.4 8.6 8.4 12C8.4 15.4 9.6 18.5 12 21C14.4 18.5 15.6 15.4 15.6 12C15.6 8.6 14.4 5.5 12 3Z")],
     "pen": [("path", "M15.5 4.5 19.5 8.5 8.5 19.5H4.5V15.5ZM13.5 6.5 17.5 10.5")],
+    "memo": [("path", "M4.5 5.5C4.5 4.7 5.2 4 6 4H18C18.8 4 19.5 4.7 19.5 5.5V14L14 19.5H6C5.2 19.5 4.5 18.8 4.5 18Z"
+                      "M19.5 14H15.5C14.7 14 14 14.7 14 15.5V19.5"),
+             ("path", "M8.3 8.6H15.7M8.3 12H12.5")],
     "headphones": [("path", "M4 15V12C4 7.6 7.6 4 12 4C16.4 4 20 7.6 20 12V15"),
                    ("rect", 3, 14, 4.5, 6.5, 1.5), ("rect", 16.5, 14, 4.5, 6.5, 1.5)],
     "note": [("path", "M9 18V5.5L19 3.5V16"), ("circle", 6.5, 18, 2.5), ("circle", 16.5, 16, 2.5)],
@@ -563,13 +568,20 @@ class Painter:
             text = text[:-1]
         return text.rstrip() + "…"
 
-    def wrap(self, text: str, style: Style, max_w: float) -> list[str]:
+    def wrap(self, text: str, style: Style, max_w: float, split: bool = False) -> list[str]:
         """Quebra em linhas que cabem em `max_w`; um \n no texto força a quebra, e um espaço que não quebra (\\u00a0) segura as
-        duas palavras juntas."""
+        duas palavras juntas. Com `split`, uma palavra maior que a linha (um link colado) quebra no meio."""
         lines: list[str] = []
         for part in text.split("\n"):
             line = ""
             for word in filter(None, part.split(" ")):
+                while split and len(word) > 1 and self.measure(word, style) > max_w:
+                    if line:
+                        lines.append(line)
+                        line = ""
+                    cut = next(i for i in range(len(word) - 1, 0, -1) if i == 1 or self.measure(word[:i], style) <= max_w)
+                    lines.append(word[:cut])
+                    word = word[cut:]
                 trial = f"{line} {word}".strip()
                 if line and self.measure(trial, style) > max_w:
                     lines.append(line)
@@ -640,12 +652,13 @@ class Field:
 
 @dataclass
 class Rendered:
-    """Uma página ou barra desenhada: a imagem, a altura em pixels lógicos, as áreas clicáveis e os
-    campos de texto."""
+    """Uma página ou barra desenhada: a imagem, a altura em pixels lógicos, as áreas clicáveis, os
+    campos de texto e o painel aberto por cima dela."""
     image: Image.Image
     height: float
     regions: list
     fields: list = field(default_factory=list)
+    sheet: Sheet | None = None
 
 
 @dataclass
@@ -660,9 +673,45 @@ class Region:
     drag: object = None     # função(x, y) chamada ao clicar e arrastar (o controle deslizante)
     radius: float = 10      # raio dos cantos do controle, para o contorno do teclado acompanhar
     step: object = None     # função(+1 ou -1) para as setas do teclado (o controle deslizante)
+    toggle: bool = False    # abre e fecha: o segundo clique de um duplo clique não desfaz o primeiro
 
     def hit(self, x: float, y: float) -> bool:
         return self.x0 <= x < self.x1 and self.y0 <= y < self.y1
+
+
+@dataclass
+class Sheet:
+    """Painel que desliza por cima da página, embaixo do botão `key` (a anotação de uma música). A página diz onde ele fica
+    e o que tem dentro; quem desliza é a janela, que o fecha com `close`. As medidas são as dele aberto."""
+    key: str
+    x: float
+    y: float
+    w: float
+    h: float
+    body: Image.Image       # o conteúdo, sobre a cor do painel
+    close: object
+
+    def hit(self, x: float, y: float) -> bool:
+        return self.x <= x < self.x + self.w and self.y <= y < self.y + self.h
+
+
+def sheet_frame(page: Image.Image, sheet: Sheet, part: float, scale: float) -> tuple[int, int, Image.Image]:
+    """O painel com uma parte (0 a 1) já aberta, desenhado sobre o pedaço da página que fica atrás dele: o lugar e a imagem, em
+    pixels de tela. O conteúdo desce junto com a borda de baixo."""
+    room = 60                                   # a sombra em volta
+    left, top = max(0, round((sheet.x - room) * scale)), max(0, round((sheet.y - room) * scale))
+    p = Painter(1, 1, scale)
+    right, bottom = round((sheet.x + sheet.w + room) * scale), round((sheet.y + sheet.h + room) * scale)
+    # enquanto o painel fecha, a página pode ter encolhido e acabar antes dele
+    p.img = page.crop((left, top, max(left + 1, min(page.width, right)), max(top + 1, min(page.height, bottom))))
+    x, y, h = sheet.x - left / scale, sheet.y - top / scale, max(2.0, sheet.h * part)
+    p.shadow(x, y, sheet.w, h, 12, (0, 0, 0, 150), dy=8, blur=24)
+    p.rrect(x, y, sheet.w, h, 12, FIELD, outline=SHEET_LINE)
+    hidden, edge_x, edge_y = p.px(sheet.h - h), p.px(8), p.px(6)        # as beiradas ficam com o contorno
+    if p.px(h) > 2 * edge_y:
+        p.img.paste(sheet.body.crop((edge_x, hidden + edge_y, sheet.body.width - edge_x, sheet.body.height - edge_y)),
+                    (p.px(x) + edge_x, p.px(y) + edge_y))
+    return left, top, p.img
 
 
 def segmented(p: Painter, right: float, top: float, labels: list[str], selected: int,

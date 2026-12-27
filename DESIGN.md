@@ -35,6 +35,7 @@ colors:
   btn-stage: "#24262C"
   btn-stage-line: "#2C2E34"
   empty-line: "#2E3342"
+  sheet-line: "#343A4B"
   badge-off: "#1C1F29"
   badge-icon: "#2A1206"
   ok-bg: "#122923"
@@ -257,7 +258,7 @@ Tkinter só mostra a imagem num Canvas. Os tokens moram num lugar só: `gr7_pres
 - Luz radial quente só no palco de cada página; degradê âmbar → laranja só no que está "aceso".
 - Archivo 800 larga nos títulos e números; Segoe UI nos textos e controles.
 - Vermelho da marca só no amplificador da cadeia e no ícone do pedal.
-- Quase sem movimento: a imagem é trocada inteira; o Painel se redesenha a cada 1 s.
+- Quase sem movimento: a imagem é trocada inteira; o Painel se redesenha a cada 1 s. Só a anotação de uma música desliza.
 
 ## Colors
 
@@ -310,6 +311,7 @@ Escuros frios em camadas, uma luz quente e um vermelho de marca guardado para um
   **on-accent-off**, o mesmo texto com o botão desabilitado.
 - **pill** / **pill-line** / **pill-text**: as pílulas da cadeia sobre o palco. **btn-stage** /
   **btn-stage-line**: o botão secundário sobre o palco ou a página (Pausar, Mais tarde).
+- **sheet-line**: o contorno do painel da anotação e do botão dela aberto.
 - **empty-line**: o tracejado do cartão vazio. **badge-off** / **badge-icon**: a conquista ainda não
   ganha e o ícone escuro sobre a ganha. **ok-bg** / **warn-bg**: o fundo dos sinais da primeira
   abertura. **selection**: texto selecionado nos campos. **title-text**: o título na barra de título.
@@ -428,10 +430,11 @@ ao palco, com centro acima da borda superior: âmbar a ~0,30–0,36 de opacidade
   que é a única peça "de fora" sobre o palco.
 - **Brilho da conquista** (a cor do pé da medalha a 75 %, deslocamento 10, desfoque 22, recuo −10, numa
   medalha de 52; proporcional nas outras): só a conquista ganha, que acende.
+- **Painel da anotação** (preto a 59 %, deslocamento 8, desfoque 24): o que desliza por cima do cartão de uma música.
 - **Botão do deslizante** (preto a 50 %, deslocamento 1, desfoque 4): o círculo branco do deslizante.
 
 ### Named Rules
-**The Flat Panel Rule.** Painel não tem sombra. Sombra só onde algo flutua (o cartão do Discord) ou
+**The Flat Panel Rule.** Painel não tem sombra. Sombra só onde algo flutua (o cartão do Discord, a anotação aberta) ou
 acende (a conquista ganha).
 
 ## Shapes
@@ -455,7 +458,9 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   usa a mesma forma num tom um pouco mais escuro (btn-stage) e pode ter ícone de 13 px e a seta da lista.
 - **Ação de uma linha:** o que dá para fazer com um item da lista (Editar, Apagar, Anotar, Adicionar) é um botão secundário com
   o nome da ação, na ponta da linha. Nunca só um ícone, nem a linha inteira clicável: a setinha ao lado do tempo foi
-  confundida com uma lista de opções. A seta `down` fica só em quem abre uma lista ("Juntar outra faixa").
+  confundida com uma lista de opções. A seta `down` fica só em quem abre algo embaixo ("Juntar outra faixa" e a anotação).
+- **Anotação (exceção, pedida e aprovada pelo dono do projeto):** o único botão só de ícone. 46 × 24, raio 8, `memo` de 15 e `down` de 12, embaixo da
+  situação da música. Só existe em quem tem anotação, e só mostra: escrever continua no "Editar". Aberto: selected, contorno sheet-line e `fold`.
 - **Apagar:** a pergunta toma o lugar do cartão (ou do pé do quadro), com "Cancelar" onde estava o "Apagar", para um clique duplo
   não apagar. Além disso, a janela ignora o segundo clique de um duplo clique quando a página mudou e ele cairia em outro botão.
 - **Hover / Focus:** não há hover desenhado nos botões da página; o cursor vira mão. O foco do teclado é
@@ -499,6 +504,9 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   15 ou reticências se não couber), a situação à direita (ponto âmbar = aprendendo, `check` verde = pronta), "3 h 20 de prática ·
   ontem" (12, muted), o que o palco abre e, no pé, "Deixar palco pronto" à esquerda e "Editar" e "Apagar" à direita. A música aberta
   agora tem a luz do palco e "aberta agora" em verde. Sem palco escolhido, "Montar o palco" abre o quadro.
+- **Painel da anotação:** desliza de baixo do botão dela, por cima do cartão, sem mudar nada de lugar: field, contorno sheet-line, raio 12, 10 de recuo
+  de cada lado, texto 13 em text-lead com 14 × 11 de respiro. Da altura do texto, e nunca menos de 45 (cobre as duas linhas do cartão). Fecha no
+  próprio botão, com Esc ou com um clique fora, e esse clique vale: os botões do cartão continuam à vista. Um por vez.
 - **O que o palco abre:** duas linhas de ícone (16; o `amp`, 19; âmbar) e texto (13): `amp` e o preset; `note` e o arquivo, com os ajustes ao
   lado em muted ("80 % · tom −2"), ou `play` e "Vídeo do YouTube". O que falta fica em faint ("Sem faixa"). Se os ajustes não
   cabem ao lado do nome, descem para uma linha deles.
@@ -552,7 +560,8 @@ dentro do texto do cartão do Discord, porque é o que o Discord mostra.
 ### Movimento
 Quase nenhum. Cada mudança redesenha a imagem e troca de uma vez (pedidos seguidos se juntam em um
 desenho). O Painel se redesenha a cada 1 s para contar o tempo do cartão e o "troca em"; as outras
-páginas, a cada 10 s; minimizada, nada é desenhado. Não há transição, fade nem animação.
+páginas, a cada 10 s; minimizada, nada é desenhado. A única animação é a do painel da anotação, pedida pelo dono do projeto: desce em
+180 ms, rápido no começo e suave no fim, e sobe do mesmo jeito. Com os "Efeitos de animação" do Windows desligados, abre de uma vez.
 
 ## Do's and Don'ts
 
@@ -576,4 +585,4 @@ páginas, a cada 10 s; minimizada, nada é desenhado. Não há transição, fade
 - **Don't** fazer uma fileira de painéis iguais do mesmo peso como primeira vista.
 - **Don't** usar arte, logo ou marca da Native Instruments; o ícone é o pedal de `tools/icone_pedal.py`.
 - **Don't** usar as cores do cartão do Discord (card, card-muted, card-button) fora da prévia.
-- **Don't** desenhar com tamanho fixo em pixels de tela nem criar animação.
+- **Don't** desenhar com tamanho fixo em pixels de tela nem criar outra animação além da do painel da anotação.

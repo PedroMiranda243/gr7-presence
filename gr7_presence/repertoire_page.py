@@ -3,8 +3,9 @@
 Desligado (o padrão), a página explica o que ele guarda e tem o botão de ligar. Ligado, de cima para baixo: no
 palco, a música aberta agora (ou a última, com o "Deixar palco pronto" aceso); as faixas novas, com "Adicionar" e
 "Ignorar"; e as músicas, da mais recente para a mais antiga, um cartão para cada uma. "Editar" abre o quadro da
-música no lugar do cartão; "Nova música" abre o mesmo quadro no lugar do palco. A parte do palco (o que o botão
-abre, os recados e a metade direita do quadro) está no `stage_view.py`.
+música no lugar do cartão; "Nova música" abre o mesmo quadro no lugar do palco. O cartão de quem tem anotação ganha um
+ícone, que desliza um painel com ela. A parte do palco (o que o botão abre, os recados e a metade direita do quadro) está
+no `stage_view.py`.
 """
 from __future__ import annotations
 
@@ -30,6 +31,9 @@ NEW_SHOWN = 5              # faixas novas à mostra; o resto atrás de "Ver mais
 CARD_MIN_W = 350           # daqui para cima, cabe mais um cartão por linha
 CARD_PAD = 18
 OPENS_H = 42               # as duas linhas do que o botão abre (preset e faixa)
+MEMO_W, MEMO_H = 46, 24     # o botão da anotação, com o ícone e a setinha
+SHEET_PAD_X, SHEET_PAD_Y = 14, 11           # o respiro dentro do painel dela
+SHEET_MIN_H = 45           # cobre as duas linhas do cartão, sem deixar a perna de um "p" aparecer embaixo
 FORM_PAD, FORM_GAP, FOOT_H = 24, 48, 74       # o quadro da música: respiro, espaço entre as metades e o pé
 MENU_ROWS = 10
 FILTERS = ("all", LEARNING, READY)
@@ -46,6 +50,7 @@ NAME_TWO = replace(NAME_MD, size=24, line=1.1)       # em duas linhas
 STATUS = K.Style(12.5, 500, K.TEXT_SOFT, line=1.3)
 DRAFT_TITLE = K.Style(20, 700, K.TEXT, display=True, width=112, line=1.2)
 NOTE = K.Style(13, 400, K.MUTED, line=1.45)
+MEMO = K.Style(13, 400, K.TEXT_LEAD, line=1.5)
 EMPTY = K.Style(13.5, 400, K.MUTED, line=1.5)
 FORM = K.Style(12.5, 600, K.MUTED, line=1.3)
 CHIP = K.Style(12.5, 500, K.PILL_TEXT, line=1.2)
@@ -107,6 +112,7 @@ class RepertoirePage:
         self._draft: Song | None = None     # a música nova, até ter um nome
         self.typed: dict[str, str] = {}    # o que a pessoa está escrevendo na música aberta
         self._removing: str | None = None   # a música que espera a confirmação de "Apagar"
+        self.note_open: str | None = None   # a música com a anotação aberta por cima do cartão
         self._unnamed = "Sem nome"
         self._form_at = (0.0, 0.0)          # onde o quadro da música aberta ficou na página
 
@@ -165,7 +171,14 @@ class RepertoirePage:
         self._close_song()
 
     def on_show(self) -> None:
-        self.focused = None
+        self.focused = self.note_open = None
+
+    def _show_note(self, song_id: str | None) -> None:
+        """O ícone de anotação do cartão: abre o painel com ela, ou fecha (None)."""
+        if song_id and self.open_id:        # os campos do quadro ficam por cima de qualquer desenho, até do painel
+            self._close_song()
+        self.note_open = song_id
+        self.on_change()
 
     def _open_song(self, song_id: str) -> None:
         self._close_song()
@@ -296,6 +309,7 @@ class RepertoirePage:
         p = K.Painter(width, total, scale)
         regions: list[K.Region] = []
         fields: list[K.Field] = []
+        sheet = None
         y, right = PAD_TOP, width - PAD_X
         p.text(PAD_X, y + 3, t("rep_title"), TITLE)
         segs: list[K.Region] = []
@@ -337,7 +351,16 @@ class RepertoirePage:
                 self._draw_form(p, PAD_X, y + dy, w, self.find(song.id), form, regions, fields, t)
             else:
                 self._card(p, PAD_X + x, y + dy, w, h, song, parts, v, regions, t)
-        return K.Rendered(p.img, total, regions, fields)
+                if song.note and song.id != self._removing:
+                    sheet = self._memo(p, PAD_X + x, y + dy, w, song, regions) or sheet
+        if not sheet:                                       # o cartão saiu do filtro, ou a anotação foi apagada
+            self.note_open = None
+        elif sheet.y + sheet.h + PAD_BOTTOM > total:        # a anotação do último cartão passa do fim da página
+            total = sheet.y + sheet.h + PAD_BOTTOM
+            taller = K.Painter(width, total, scale)
+            taller.img.paste(p.img)
+            p = taller
+        return K.Rendered(p.img, total, regions, fields, sheet)
 
     def _arrange(self, m: K.Painter, songs: list[Song], cols: int, w: float, form: dict | None, v: View,
                  t: Translator) -> tuple[list[tuple], float]:
@@ -595,6 +618,26 @@ class RepertoirePage:
             self._button(p, ix, by, t("stage_make"), lambda: self._open_song(s.id), f"stage_make:{s.id}", regions)
         bw = self._button(p, right, by, t("rep_delete"), lambda: self._ask_remove(s.id), f"delete:{s.id}", regions, "r")
         self._button(p, right - bw - 8, by, t("rep_edit"), lambda: self._open_song(s.id), f"edit:{s.id}", regions, "r")
+
+    def _memo(self, p: K.Painter, x: float, y: float, w: float, s: Song, regions: list) -> K.Sheet | None:
+        """O ícone de quem tem anotação, embaixo da situação; com ela aberta, o painel que a janela desliza por cima do cartão."""
+        on, key = s.id == self.note_open, f"note:{s.id}"
+        bx, by = x + w - CARD_PAD - MEMO_W, y + CARD_PAD + 23
+        p.rrect(bx, by, MEMO_W, MEMO_H, 8, K.SELECTED if on else K.BTN, outline=K.SHEET_LINE if on else K.BTN_LINE)
+        p.icon("memo", bx + 8, by + 4.5, 15, K.TEXT if on else K.TEXT_SOFT, stroke=1.9)
+        p.icon("fold" if on else "down", bx + 27, by + 6, 12, K.TEXT_SOFT if on else K.MUTED, stroke=2.4)
+        regions.append(K.Region(bx, by, bx + MEMO_W, by + MEMO_H, lambda: self._show_note(None if on else s.id), key,
+                                radius=8, toggle=True))
+        if not on:
+            return None
+        sw = w - 20
+        lines = p.wrap(s.note, MEMO, sw - 2 * SHEET_PAD_X, split=True)
+        text_h = len(lines) * MEMO.size * MEMO.line
+        sh = max(SHEET_MIN_H, text_h + 2 * SHEET_PAD_Y)
+        body = K.Painter(sw, sh, p.s, K.FIELD)
+        for i, line in enumerate(lines):
+            body.text(SHEET_PAD_X, (sh - text_h) / 2 + i * MEMO.size * MEMO.line, line, MEMO)
+        return K.Sheet(key, x + 10, by + MEMO_H + 5, sw, sh, body.img, lambda: self._show_note(None))
 
     @staticmethod
     def _delete_ask(p: K.Painter, name: str, style: K.Style, w: float, t: Translator) -> str:
