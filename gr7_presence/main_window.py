@@ -7,8 +7,9 @@ os campos de texto (tk.Entry por cima do desenho), as listas de opções, a atua
 
 Uma página tem `key`, `icon`, `label_key` e `render(largura, escala, t)`. Opcionalmente, `side_width` e
 `render_side(...)` para um painel fixo à direita (a prévia dos Ajustes), `focus_field(chave)`,
-`end_drag()`, `on_show()`, chamado quando a página aparece (a Conquistas marca as novas como vistas), e
-`go_home()`, chamado no clique na aba da página que já está aberta (o Repertório fecha o quadro da música).
+`end_drag()`, `on_show()`, chamado quando a página aparece (a Conquistas marca as novas como vistas),
+`on_leave()`, quando a pessoa vai para outra, e `go_home()`, no clique na aba da página que já está aberta (nos dois,
+o Repertório fecha o quadro da música).
 A janela dá à página `on_change` (pede para redesenhar) e `host` (esta janela).
 """
 from __future__ import annotations
@@ -232,7 +233,6 @@ class MainWindow:
         self._thumb_h = 0
         self._jobs: dict[str, str] = {}
         self._kb: tuple[str, str] | None = None   # controle com o foco do teclado: (área, chave)
-        self._shown_at = 0.0                      # quando a página de agora apareceu
         self._last_press: tuple[str | None, float, int, int] = (None, 0.0, 0, 0)     # o último clique: em quê, quando e onde
         for p in pages:
             p.on_change = self.request_render
@@ -291,7 +291,7 @@ class MainWindow:
         self._jobs["title"] = self.win.after_idle(lambda: dark_title_bar(self.win))
         self._layout_side()
         self._jobs["refresh"] = self.win.after(self._refresh_ms(), self._refresh)
-        self._shown()
+        self._tell("on_show")
         self.focus()
 
     # ---- abrir, trocar de página, fechar ----------------------------------------------------
@@ -304,25 +304,26 @@ class MainWindow:
             self.close_menu()
             self._leave_sheet()
             self._hide_sheet()            # a página que vem é outra: não há o que deslizar
+            self._tell("on_leave")
             self.view.focus_set()
             self._kb = None
             self.current = page
-            self._shown_at = time.monotonic()
             self.view.yview_moveto(0)
             self._layout_side()
             self.win.update_idletasks()   # sem o painel da direita, a página é mais larga: desenha já no tamanho certo
-            self._shown()
+            self._tell("on_show")
             self.render_page()
             self.render_rail()
         self.focus()
 
-    def _shown(self) -> None:
-        hook = getattr(self.page, "on_show", None)
-        if hook:
+    def _tell(self, hook: str) -> None:
+        """Avisa a página de agora de que ela apareceu (`on_show`) ou vai sair (`on_leave`)."""
+        call = getattr(self.page, hook, None)
+        if call:
             try:
-                hook()
-            except Exception:   # um defeito aqui não pode impedir a página de abrir
-                log.exception("Falha ao abrir a página %s", self.current)
+                call()
+            except Exception:   # um defeito aqui não pode impedir a troca de página
+                log.exception("Falha no %s da página %s", hook, self.current)
 
     def focus(self) -> None:
         self.win.deiconify()
@@ -765,8 +766,7 @@ class MainWindow:
             if self.on_update:
                 self.on_update()
         elif region.key == self.current and hasattr(self.page, "go_home"):
-            if time.monotonic() - self._shown_at > DOUBLE_CLICK:        # senão, é o segundo clique de quem acabou de chegar
-                self._go_home()
+            self._go_home()
         else:
             self.show(region.key)
 

@@ -173,8 +173,13 @@ class RepertoirePage:
     def on_show(self) -> None:
         self.focused = self.note_open = None
 
+    def on_leave(self) -> None:
+        """Foi para outra aba: o quadro fecha, com o que foi escrito guardado, e quem volta vê os cartões. É na saída, e não na
+        volta, porque lá fora a pessoa pode desligar o repertório, e daí em diante nada mais é gravado."""
+        self._close_song()
+
     def go_home(self) -> None:
-        """Clique na aba do Repertório com ele já aberto: o quadro da música fecha, com o que foi escrito guardado."""
+        """Clique na aba do Repertório com ele já aberto: volta para os cartões também."""
         self._close_song()
 
     def _show_note(self, song_id: str | None) -> None:

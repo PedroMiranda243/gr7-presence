@@ -2,11 +2,14 @@
 import tempfile
 import time
 import tkinter as tk
+import types
 import unittest
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from unittest import mock
+
+from PIL import Image
 
 from gr7_presence import ui_kit as K
 from gr7_presence.config import Config
@@ -638,11 +641,11 @@ class RepertoirePageTest(Page):
 
 
 class WindowTest(Page):
-    def open_window(self) -> tuple[tk.Tk, MainWindow]:
+    def open_window(self, *others) -> tuple[tk.Tk, MainWindow]:
         root = tk.Tk()
         root.withdraw()
         self.addCleanup(root.destroy)
-        win = MainWindow(root, [self.page], lambda: Translator("pt"), lambda: None)
+        win = MainWindow(root, [self.page, *others], lambda: Translator("pt"), lambda: None)
         self.addCleanup(lambda: win.alive and win.close())
         root.update()
         win.render_page()
@@ -702,10 +705,29 @@ class WindowTest(Page):
         click()
         self.assertEqual((self.page.open_id, len(self.rep.songs())), (None, before))
 
+    def test_coming_back_from_another_tab_closes_the_form(self):
+        other = types.SimpleNamespace(key="other", icon="clock", label_key="nav_settings",
+                                      render=lambda w, s, t: K.Rendered(Image.new("RGB", (round(w * s), 300), K.BG), 300, []))
+        root, win = self.open_window(other)
         self.page._open_song("a")
-        win._shown_at = time.monotonic()                          # o segundo clique de quem chegou com um duplo clique
-        click()
-        self.assertEqual(self.page.open_id, "a")
+        win.render_page()
+        self.page.type_in("name", "Estrada Nova")
+        win.show("other")
+        win.show("repertoire")
+        self.assertIsNone(self.page.open_id)
+        self.assertEqual(self.song("a").name, "Estrada Nova")
+        self.assertIn("edit:a", [r.key for r in win._page.regions])
+        self.assertFalse(win._entries)
+        self.page._new_song()
+        self.page.type_in("name", "Outra Nova")                   # a música nova também fica, com o nome dela
+        win.show("other")
+        self.assertIsNone(self.page.open_id)
+        self.assertIn("Outra Nova", [s.name for s in self.rep.songs()])
+        for song in self.rep.songs():                             # apagou tudo nos Ajustes: nada volta sozinho
+            self.rep.remove(song.id)
+        self.config.update("repertoire", False)
+        win.show("repertoire")
+        self.assertFalse(self.rep.songs())
 
     def test_the_form_opens_in_sight(self):
         """O cartão pode estar no fim da janela: o quadro dele, bem mais alto, abre onde dá para ver."""
