@@ -4,10 +4,12 @@ Tudo em dias de prática (`stats.practice_date`): a noite do dia 31 que passa da
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Iterable
 
-from .achievements import Result, Unlock, unlocks
+from .achievements import DISTINCT_SECONDS, Result, Unlock, unlocks
 from .repertoire import Song, top_songs
 from .stats import MIN_SESSION_SECONDS, STREAK_DAY_SECONDS, Bar, day_totals, practice_date, top_in
 
@@ -54,8 +56,8 @@ class Recap:
     streak: int                              # a maior sequência de dias dentro dele
     sessions: int
     longest: tuple[float, date] | None       # a maior sessão e o dia dela
-    presets: int
-    new_presets: int                         # tocados pela primeira vez
+    presets: int                             # com 1 minuto ou mais, como nas conquistas
+    new_presets: int                         # desses, os que não tinham chegado a isso antes
     top: dict[str, tuple[str, float]]        # o mais tocado de cada tipo: "presets", "amps", "songs" e "genres"
     unlocked: list[Unlock]                   # uma por conquista, a que vale mais primeiro
     marks: int                               # todas as marcas do período, com os níveis da mesma conquista
@@ -98,6 +100,14 @@ def _streak(days: dict[date, float]) -> int:
     return best
 
 
+def _presets(sessions: Iterable[dict]) -> set[str]:
+    """Os presets com 1 minuto ou mais na soma das sessões. Quem procura um som passa por dezenas, de poucos segundos."""
+    totals: Counter = Counter()
+    for s in sessions:
+        totals.update(s.get("presets") or {})
+    return {name for name, seconds in totals.items() if seconds >= DISTINCT_SECONDS}
+
+
 def recap(sessions: list[dict], period: Period, today: date, turn_hour: int = 0, songs: list[Song] | None = None,
           results: list[Result] | tuple = ()) -> Recap:
     """`songs`: as músicas do repertório, ou None com ele desligado. `results`: a conta das conquistas, que já traz o dia
@@ -107,8 +117,8 @@ def recap(sessions: list[dict], period: Period, today: date, turn_hour: int = 0,
     previous = period.moved(-1)
     dated = [(practice_date(s.get("start", 0), turn_hour), s) for s in sessions]
     inside = [s for d, s in dated if period.has(d)]
-    known = {name for d, s in dated if d < period.start for name in s.get("presets") or {}}
-    names = {name for s in inside for name in s.get("presets") or {}}
+    known = _presets(s for d, s in dated if d < period.start)
+    names = _presets(inside)
     longest = max(((float(s.get("seconds") or 0), d) for d, s in dated if period.has(d)),
                   key=lambda item: item[0], default=None)
     top = {field: top_in(inside, field, None, 1) for field in ("presets", "amps", "genres")}

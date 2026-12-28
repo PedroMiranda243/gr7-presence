@@ -26,10 +26,15 @@ class RowsTest(unittest.TestCase):
         return spreadsheet.rows(list(sessions), songs, Translator(lang))
 
     def test_one_line_per_session(self):
-        s = session(19, presets={"Fumaça": 30.0, "Vidro": 1200.0, "Névoa": 600.0}, amps={"Jump": 30.0, "Plex": 1800.0}, note="solo limpo")
+        s = session(19, presets={"Fumaça": 60.0, "Vidro": 1200.0, "Névoa": 600.0}, amps={"Jump": 30.0, "Plex": 1800.0}, note="solo limpo")
         title, line = self.rows(s)
         self.assertEqual(title, ["Data", "Início", "Fim", "Minutos", "Preset", "Outros presets", "Amplificador", "Anotação"])
         self.assertEqual(line, ["19/12/2026", "12:05", "12:35", "30", "Vidro", "Névoa, Fumaça", "Plex", "solo limpo"])
+
+    def test_presets_only_passed_by_are_left_out(self):
+        s = session(19, presets={"Fumaça": 59.0, "Vidro": 1200.0, "Névoa": 600.0, "Eco": 5.0})
+        self.assertEqual(self.rows(s)[1][4:6], ["Vidro", "Névoa"])
+        self.assertEqual(self.rows(session(19, presets={"Eco": 5.0, "Fumaça": 2.0}))[1][4:6], ["Eco", ""])      # o da sessão fica
 
     def test_the_newest_first(self):
         self.assertEqual([line[0] for line in self.rows(session(2), session(19), session(7))[1:]], ["19/12/2026", "07/12/2026", "02/12/2026"])

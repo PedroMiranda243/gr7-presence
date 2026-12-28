@@ -11,6 +11,7 @@ import winreg
 from datetime import date, datetime
 from pathlib import Path
 
+from .achievements import DISTINCT_SECONDS
 from .i18n import Translator
 from .repertoire import Song, song_names
 
@@ -37,6 +38,11 @@ def _by_time(values: dict | None) -> list[str]:
     return sorted(values or {}, key=lambda name: -values[name])
 
 
+def _others(values: dict | None) -> str:
+    """Os outros presets da sessão. Quem procura um som passa por dezenas: só entram os de 1 minuto ou mais, como nas conquistas."""
+    return ", ".join(name for name in _by_time(values)[1:] if values[name] >= DISTINCT_SECONDS)
+
+
 def rows(sessions: list[dict], songs: list[Song] | None, t: Translator) -> list[list[str]]:
     """O título das colunas e uma linha por sessão. A coluna das músicas só existe com o repertório ligado."""
     columns = ["date", "start", "end", "minutes", "preset", "others", "amp", *(["song"] if songs is not None else []), "note"]
@@ -48,7 +54,7 @@ def rows(sessions: list[dict], songs: list[Song] | None, t: Translator) -> list[
         presets, amps = _by_time(s.get("presets")), _by_time(s.get("amps"))
         name = presets[0] if presets else t("plugin_host", host=s["host"]) if s.get("mode") == "plugin" and s.get("host") else ""
         values = {"date": t("date_full", d=start.day, m=start.month, y=start.year), "start": f"{start:%H:%M}", "end": f"{end:%H:%M}",
-                  "minutes": str(int(seconds // 60)), "preset": _text(name), "others": _text(", ".join(presets[1:])),
+                  "minutes": str(int(seconds // 60)), "preset": _text(name), "others": _text(_others(s.get("presets"))),
                   "amp": _text(amps[0] if amps else ""), "note": _text(s.get("note") or "")}
         if songs is not None:
             values["song"] = _text(", ".join(song_names(s, songs)))

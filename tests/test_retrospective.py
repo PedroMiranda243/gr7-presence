@@ -22,7 +22,7 @@ def session(day: date, minutes: float = 30, preset: str = "Vidro", amp: str = "P
     start = datetime(day.year, day.month, day.day, hour).timestamp()
     secs = minutes * 60.0
     return {"start": start, "end": start + secs, "seconds": secs, "mode": "standalone", "host": None, "days": {day.isoformat(): secs},
-            "presets": {preset: secs}, "amps": {amp: secs}, "genres": {"Rock": secs}, "last_preset": preset, **more}
+            "amps": {amp: secs}, "genres": {"Rock": secs}, "last_preset": preset, **{"presets": {preset: secs}, **more}}
 
 
 class PeriodTest(unittest.TestCase):
@@ -57,6 +57,12 @@ class RecapTest(unittest.TestCase):
         self.assertEqual((r.presets, r.new_presets), (2, 1))                       # o Vidro já tinha sido tocado em outubro
         self.assertEqual({k: v[0] for k, v in r.top.items()}, {"presets": "Fumaça", "amps": "Jump", "genres": "Rock"})
         self.assertEqual((r.older, r.newer), (True, True))
+
+    def test_presets_only_passed_by_do_not_count(self):
+        passing = {"presets": {"Vidro": 1740.0, "Eco": 5.0, "Névoa": 40.0, "Brisa": 30.0}}
+        r = recap([session(date(2026, 10, 9), **passing), session(date(2026, 11, 2), **passing),
+                   session(date(2026, 11, 3), presets={"Névoa": 40.0, "Vidro": 1700.0})], NOVEMBER, TODAY)
+        self.assertEqual((r.presets, r.new_presets), (2, 1))      # a Névoa passou de 1 minuto em novembro; em outubro, só 40 s
 
     def test_a_year(self):
         r = recap([session(date(2026, 3, 5), 30), session(date(2026, 11, 5), 60)], Period(2026), TODAY)

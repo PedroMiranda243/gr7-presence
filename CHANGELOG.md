@@ -26,8 +26,15 @@ numa planilha.
   com o dia, as horas, os presets, o amplificador e a sua anotação. Com o repertório ligado, a música também. As planilhas ficam em
   `dados\planilhas`, e uma nova nunca substitui a anterior.
 
+Na planilha e na Retrospectiva, um preset conta a partir de 1 minuto, como nas conquistas: os que você só abriu enquanto procurava um
+som ficam de fora.
+
 Ao abrir um preset por um desses botões, o programa pergunta antes se o som aberto não estiver salvo, e a faixa do Tape Deck continua
 onde estava. Funciona no programa Guitar Rig 7, não no plugin dentro de uma DAW.
+
+### Correções
+- **"Organizar" no lugar do preset.** Com a janela do Windows de abrir ou salvar arquivos maior que a do Guitar Rig, o programa lia os
+  botões dela como o nome do preset.
 
 ## [1.7.0] - 2026-12-27
 

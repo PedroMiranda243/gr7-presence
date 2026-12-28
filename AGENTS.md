@@ -345,6 +345,12 @@ esquecidos só mostram os que a biblioteca acha.
 português, `,` em inglês), e lê como conta o texto que começa com `=`, `+`, `-` ou `@`, como a anotação "- solo a 80 %". O `spreadsheet.py`
 trata os dois; coluna nova com texto da pessoa passa pelo `_text`.
 
+**"Organizar" apareceu como preset.** A janela do Windows de abrir e salvar arquivos é do processo do Guitar Rig, e pode ser maior que a
+dele. O `main_window` do `live.py` pula as de diálogo (classe `#32770`); não pegue a maior janela do processo por outro caminho.
+
+**Um mês com 78 presets.** Quem procura um som passa por dezenas, de poucos segundos cada, e o histórico guarda todos. Conta de presets usa
+o `DISTINCT_SECONDS` (1 minuto), como nas conquistas, na Retrospectiva e na planilha.
+
 **O preset tem o rack num formato um pouco diferente.** Os do Guitar Rig fecham as seções sempre com o mesmo recuo; os montados por outro
 programa, não. Não conte com espaços ao procurar uma seção do XML.
 
