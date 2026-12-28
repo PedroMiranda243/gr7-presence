@@ -7,7 +7,7 @@ from unittest import mock
 
 from gr7_presence import stage as S
 from gr7_presence.detector import Target
-from gr7_presence.gr7_edit import Deck
+from gr7_presence.gr7_edit import Deck, _rack_text, split_blocks
 from gr7_presence.gr7_state import parse_buffer
 from gr7_presence.i18n import STRINGS, Translator
 from gr7_presence.preset_library import PresetLibrary
@@ -271,6 +271,47 @@ class OpenTest(StageCase):
             self.stage.prepare(self.song())
             thread.return_value.start.assert_called_once()
         self.assertEqual(self.stage.status, Status("a", RUNNING, "stage_checking"))
+
+
+class LooseTest(StageCase):
+    """Um preset sem música: o "Tocar" das Estatísticas e o preset do dia."""
+
+    def deck(self) -> str:
+        rack = _rack_text(next(content for _v, kind, content in split_blocks(self.state.read_bytes())[1] if kind == b"tsrp"))
+        return rack.split('name="TapeDeck 1">')[1].split("</fix-component>")[0]
+
+    def test_closed_keeps_the_track_of_the_person(self):
+        self.run_stage(self.song(file=str(self.track), speed=80))
+        before = self.deck()
+        self.assertIn("Estrada de Terra", before)
+        self.assertEqual(self.run_stage(S.loose(RIFF["name"]), force=True).state, DONE)
+        self.assertEqual(self.deck(), before)
+        self.assertEqual(parse_buffer(self.state.read_bytes()).name, RIFF["name"])
+
+    def test_live(self):
+        self.running = (PID, STARTED)
+        self.window.dirty = True
+        self.assertEqual(self.run_stage(S.loose(FUNK["name"])).state, ASKING)      # pergunta antes, como o palco
+        self.assertEqual(self.run_stage(S.loose(FUNK["name"]), force=True).state, DONE)
+        self.assertEqual(self.window.log, [("bring",), ("bring",), ("preset", FUNK["name"])])
+
+    def test_nobody_gets_the_time(self):
+        self.running = (PID, STARTED)
+        self.run_stage(self.song(video="https://www.youtube.com/watch?v=exemplo"))
+        self.assertIsNotNone(self.stage._on_stage)
+        self.run_stage(S.loose(FUNK["name"]))
+        self.assertIsNone(self.stage._on_stage)
+
+    def test_what_it_says(self):
+        t = Translator("pt")
+        status = self.run_stage(S.loose("Sumiu"))
+        self.assertEqual((status.state, S.loose_text(status, t)), (FAILED, "Este preset não está mais no Guitar Rig."))
+        source = Path(S.__file__).read_text(encoding="utf-8") + Path(S.__file__).with_name("gr7_window.py").read_text(encoding="utf-8")
+        for key in ("stage_checking", "stage_opening", "stage_preset", "stage_done", "stage_ask", "stage_ask_closed", "stage_err_no_ocr",
+                    "stage_err_no_gr7", "stage_err_open", "stage_err_preset", "stage_err_closed", "stage_err_no_preset", "stage_err_other"):
+            self.assertIn(key, source)
+            says = S.loose_text(Status("preset:x", FAILED, key), t).lower()
+            self.assertFalse("música" in says or "palco" in says, says)
 
 
 class VideoTest(StageCase):

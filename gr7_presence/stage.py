@@ -1,4 +1,5 @@
-"""O palco pronto: um botão no Repertório deixa o Guitar Rig 7 com o preset e a faixa de uma música.
+"""O palco pronto: um botão no Repertório deixa o Guitar Rig 7 com o preset e a faixa de uma música. O "Tocar" das
+Estatísticas e o preset do dia abrem do mesmo jeito um preset solto, sem música nenhuma (`loose`).
 
 Com o Guitar Rig fechado, ele abre já com tudo: o programa guarda uma cópia do `LastEditBuffer.tle` em
 `dados\\guitar-rig\\` e grava outro no lugar (`gr7_edit.py`). Com ele aberto, o programa troca o preset e a faixa na
@@ -39,6 +40,7 @@ from .tape import Tape
 log = logging.getLogger(__name__)
 
 RUNNING, ASKING, DONE, FAILED = "running", "asking", "done", "failed"
+LOOSE = "preset:"                         # o começo do id de um preset solto: nenhuma música do repertório tem um assim
 COPIES = 5                                # quantos estados antigos do Guitar Rig ficam guardados
 OPEN_LIMIT = 180.0                        # com o disco ocupado, o Guitar Rig já levou mais de 1 minuto para abrir
 AUDIO_FILES = (".wav", ".mp3", ".aif", ".aiff")      # o que o Tape Deck abre
@@ -64,6 +66,11 @@ class OnStage:
     run: tuple[int, float]                 # qual abertura do Guitar Rig
     left_over: frozenset[str]              # as faixas que já estavam abertas, de outra música
     since: float                           # quando ficou pronta: o que o loop leu antes disso não vale
+
+
+def loose(preset: str) -> Song:
+    """Um preset sem música: o palco o abre, e o tempo com ele continua de quem seria."""
+    return Song(LOOSE + preset, preset, stage=Setup(preset=preset))
 
 
 def find_exe() -> Path | None:
@@ -159,6 +166,12 @@ def status_text(status: Status, setup: Setup, t: Translator) -> str:
     return t("stage_done_left", items=left_text(status, setup, t))
 
 
+def loose_text(status: Status, t: Translator) -> str:
+    """O recado de um preset solto: os do palco que falam de música ou de palco têm a versão deles."""
+    return t({"stage_checking": "preset_changing", "stage_preset": "preset_changing", "stage_done": "preset_open",
+              "stage_err_no_preset": "preset_err_gone"}.get(status.text, status.text))
+
+
 def left_text(status: Status, setup: Setup, t: Translator) -> str:
     """"velocidade em 80 %, tom em −2": o que ficou para ajustar à mão."""
     says = {"speed": lambda: t("stage_left_speed", n=setup.speed), "pitch": lambda: t("stage_left_pitch", n=signed(setup.pitch)),
@@ -251,7 +264,8 @@ class Stage:
         if not exe:
             raise StageError("stage_err_no_gr7")
         self._say(song, "stage_opening")
-        deck, left = make_deck(song.stage, duration)
+        # Um preset solto não mexe na faixa que a pessoa deixou no Tape Deck; a música sem faixa abre com ele vazio.
+        deck, left = (None, ()) if song.id.startswith(LOOSE) else make_deck(song.stage, duration)
         copy = None
         try:
             old = self.state_path.read_bytes()
@@ -273,7 +287,7 @@ class Stage:
                 self._write(copy.read_bytes())
             raise StageError("stage_err_open")
         self._remember(song, run, ())
-        if copy and (not deck.path or window.wait(lambda: window.has_open(deck.path), 10)):
+        if copy and (not deck or not deck.path or window.wait(lambda: window.has_open(deck.path), 10)):
             return run, left
         return run, self._change_live(song, run, entry[0] if entry else None, copy is not None or replace_unsaved)
 
@@ -354,6 +368,9 @@ class Stage:
         """Sem faixa no Tape Deck, o programa não tem como saber que música é: vale a que ele deixou pronta."""
         if song.stage.file:
             self.tape.on_stage(time.time())
+        if song.id.startswith(LOOSE):      # a pessoa foi tocar outra coisa: a música de antes sai do palco
+            self._on_stage = None
+            return
         presets = tuple(dict.fromkeys(p for p in (*song.presets, song.stage.preset) if p))
         self._on_stage = None if song.stage.file else OnStage(song.id, presets, run, frozenset(tracks), time.time())
 

@@ -442,3 +442,61 @@ def top_in(sessions: list[dict], field: str, since: date | None, n: int = 5,
 
 def sessions_since(sessions: list[dict], since: date, turn_hour: int = 0) -> int:
     return sum(1 for s in sessions if practice_date(s.get("start", 0), turn_hour) >= since)
+
+
+# ---- a que horas, e o que ficou para trás ------------------------------------------------------------
+LONGEST_SPAN = 7 * 86400     # um fim gravado com o relógio do PC errado não pode virar anos de horas para somar
+FORGOTTEN_SECONDS, FORGOTTEN_DAYS = 10 * 60, 30
+
+
+def hour_grid(sessions: list[dict], since: date | None = None, turn_hour: int = 0) -> dict[tuple[int, int], float]:
+    """Segundos tocados por (dia da semana, hora) do dia de prática: domingo é 0, e a hora 0 é a da virada. Quem toca na
+    sexta até as 2 h vê tudo na linha da sexta. A sessão guarda quanto durou, não o que foi tocado em cada hora: o tempo
+    dela é repartido por igual do começo ao fim."""
+    grid: dict[tuple[int, int], float] = {}
+    for s in sessions:
+        start, seconds = float(s.get("start") or 0), float(s.get("seconds") or 0)
+        end = float(s.get("end") or 0)
+        if not start < end <= start + LONGEST_SPAN:
+            end = start + min(seconds, LONGEST_SPAN)
+        if seconds <= 0 or end <= start:
+            continue
+        rate, at = seconds / (end - start), start
+        while at < end:
+            clock = datetime.fromtimestamp(at)
+            stop = min(end, at + 3600 - clock.minute * 60 - clock.second - clock.microsecond / 1e6)
+            when = clock - timedelta(hours=turn_hour)
+            if since is None or when.date() >= since:
+                cell = ((when.weekday() + 1) % 7, when.hour)
+                grid[cell] = grid.get(cell, 0.0) + (stop - at) * rate
+            at = stop
+    return grid
+
+
+def best_hours(grid: dict[tuple[int, int], float]) -> tuple[int, int] | None:
+    """O dia da semana e a primeira das duas horas seguidas com mais tempo; None sem tempo nenhum."""
+    if not grid:
+        return None
+    # no empate, a que começa quando a pessoa começa: só às 20 h é "das 20 h às 22 h", e não "das 19 h às 21 h"
+    return max(((d, h) for d in range(7) for h in range(23)),
+               key=lambda cell: (grid.get(cell, 0.0) + grid.get((cell[0], cell[1] + 1), 0.0), grid.get(cell, 0.0)))
+
+
+def last_played(sessions: list[dict], turn_hour: int = 0) -> dict[str, tuple[float, date]]:
+    """De cada preset, o tempo somado e o último dia de prática em que ele apareceu."""
+    out: dict[str, tuple[float, date]] = {}
+    for s in sessions:
+        day = practice_date(s.get("start", 0), turn_hour)
+        for name, secs in (s.get("presets") or {}).items():
+            before, last = out.get(name, (0.0, day))
+            out[name] = before + secs, max(last, day)
+    return out
+
+
+def forgotten(sessions: list[dict], today: date, turn_hour: int = 0, n: int = 4,
+              exists: Callable[[str], bool] = lambda _name: True) -> list[tuple[str, float, date]]:
+    """Os presets que a pessoa tocou bastante e largou, do mais tocado para o menos: (nome, segundos, último dia). Os que
+    não estão mais no Guitar Rig (`exists`) ficam de fora: não dá para voltar a eles."""
+    old = [(name, secs, day) for name, (secs, day) in last_played(sessions, turn_hour).items()
+           if secs >= FORGOTTEN_SECONDS and (today - day).days >= FORGOTTEN_DAYS]
+    return [item for item in sorted(old, key=lambda item: -item[1]) if exists(item[0])][:n]

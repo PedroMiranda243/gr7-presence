@@ -293,3 +293,20 @@ anda no Tape Deck: some quando o rack rola ou o Tape Deck está escondido, e a b
 
 **Preço.** Depende do desenho da janela, como o palco pronto (D14). Se o botão mudar de lugar, o programa volta a contar a faixa
 aberta. E ele vê a faixa, não a guitarra: tocando sozinha, ela conta.
+
+## D16. O programa sugere um preset e o abre, mas só do instrumento da pessoa e só com o clique dela
+
+**Situação.** O Guitar Rig traz mais de mil presets, e a maioria nunca é aberta. A primeira ideia do preset do dia era só mostrar um nome;
+com o palco pronto (D14), o programa passou a saber abrir o preset. Mas mais de um terço da biblioteca é de bateria, teclado, voz e
+sequências: sorteada às cegas, a sugestão não serviria para quem está com a guitarra na mão.
+
+**Decisão.**
+- **Só presets do instrumento mais tocado.** O preset diz para qual som de entrada foi feito, e o histórico guarda com qual a pessoa toca.
+- **Só os nunca tocados,** um por dia de prática, o mesmo até o dia virar. "Sugerir outro" troca, e o recusado não volta no mesmo dia.
+- **Abrir é um clique, com as regras do palco pronto:** pergunta antes de trocar um som não salvo e confere na tela.
+- **Vem desligado,** como tudo o que aparece sozinho.
+
+**Alternativas.** Sugerir pelo gosto da pessoa (o estilo mais tocado): prenderia quem toca no que ela já conhece. Um aviso do Windows com
+o nome: mais uma interrupção para quem abriu o programa pelo perfil no Discord.
+
+**Preço.** Presets com o nome de dentro diferente do nome do arquivo ficam de fora: não daria para saber que foram tocados.

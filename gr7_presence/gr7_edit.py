@@ -193,9 +193,9 @@ def _preset_uri(name: str, factory: bool, current: str) -> str:
     return f"GR7://RackPreset/Factory/{edition.group(1) if edition else 'Guitar Rig 7 Pro'}/{name}"
 
 
-def build_state(state: bytes, deck: Deck, preset: bytes | None = None, name: str = "", factory: bool = False) -> bytes:
-    """O novo LastEditBuffer.tle, a partir do que está no disco. ValueError se algo não tem a forma conhecida: aí
-    ninguém grava nada, e o Guitar Rig abre como abriria."""
+def build_state(state: bytes, deck: Deck | None, preset: bytes | None = None, name: str = "", factory: bool = False) -> bytes:
+    """O novo LastEditBuffer.tle, a partir do que está no disco; com `deck` None, o Tape Deck fica como estava. ValueError
+    se algo não tem a forma conhecida: aí ninguém grava nada, e o Guitar Rig abre como abriria."""
     header, blocks = split_blocks(state)
     kinds = [kind for _version, kind, _content in blocks]
     if not {b"ofni", b"tsrp", b"siug"} <= set(kinds):
@@ -211,7 +211,8 @@ def build_state(state: bytes, deck: Deck, preset: bytes | None = None, name: str
         uri = quoteattr(_preset_uri(name, factory, screen))
         screen = re.sub(r'value="GR7://RackPreset/[^"]*"', lambda _m: f"value={uri}", screen)
         parts[b"ofni"], parts[b"siug"] = info.encode("utf-8"), screen.encode("utf-8")
-    rack = with_deck(rack, deck)
+    if deck:
+        rack = with_deck(rack, deck)
     minidom.parseString(rack.encode("utf-8"))      # um XML quebrado deixaria o Guitar Rig abrir vazio
     parts[b"tsrp"] = _rack_block(parts[b"tsrp"], rack)
     return join_blocks(header, [(version, kind, parts[kind]) for version, kind, _content in blocks])

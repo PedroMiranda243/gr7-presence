@@ -295,6 +295,7 @@ class SettingsPage:
             needs = Bad(needs)
         rows_extras = [
             self._repertoire_row(t),
+            self._switch_row(t, "preset_of_day", t("set_day_preset"), t("set_day_preset_hint")),
             self._switch_row(t, "notify_week", t("set_week_note"), t("set_week_note_hint")),
             self._number_row(t, "goal_reminder_hour", "set_goal_reminder", REMINDER_HOURS, 23, "set_off",
                              lambda n: t("hour_label", n=n), hint=None if goal else needs),

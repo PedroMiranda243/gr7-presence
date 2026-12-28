@@ -21,9 +21,10 @@ from .gr7_state import PresetInfo, PresetReader
 from .i18n import Translator, format_time
 from .live import LivePresetReader, loaded_tracks
 from .preset_library import PresetLibrary
+from .preset_of_day import PresetOfDay
 from .presence import build_activity, build_cards
 from .repertoire import Repertoire
-from .stage import FAILED, Stage, Status, status_text
+from .stage import FAILED, LOOSE, Stage, Status, loose_text, status_text
 from .stats import Stats
 from .updates import Release, UpdateChecker
 
@@ -57,6 +58,7 @@ class PresenceApp:
         self.live = LivePresetReader(self.library)
         self.stage = Stage(self.library, stats.path.with_name("guitar-rig"))     # as cópias do estado do Guitar Rig
         self.stage.on_end = self._stage_ended
+        self.preset_of_day = PresetOfDay(self.library, stats, stats.path.with_name("preset-do-dia.json"))
         self._deck_playing: bool | None = None         # o Tape Deck está tocando, na última leitura da tela
         self.assets = AssetResolver(config["client_id"])
         self.t = Translator(config["language"])
@@ -220,6 +222,10 @@ class PresenceApp:
 
     def _stage_ended(self, status: Status) -> None:
         """O palco terminou com o Guitar Rig na frente: se falhou ou falta ajustar algo, só um aviso chega à pessoa."""
+        if status.song.startswith(LOOSE):
+            if self.on_note and status.state == FAILED:
+                self.on_note(self.t("preset_failed_title"), loose_text(status, self.t))
+            return
         song = next((s for s in self.repertoire.songs() if s.id == status.song), None)
         if self.on_note and song and (status.state == FAILED or status.left):
             title = self.t("stage_failed_title" if status.state == FAILED else "stage_done")

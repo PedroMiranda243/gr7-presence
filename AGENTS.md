@@ -77,10 +77,14 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `assets.py` | Plano B quando o Discord não reconhece as imagens | — |
 | `files.py` | Ler e gravar os arquivos de `dados\`: tenta de novo se estiver preso, troca de uma vez, guarda ao lado o que está estragado | Decidir o que fazer quando não dá para ler |
 | `single_instance.py` | Uma cópia por vez; a segunda pede para a primeira mostrar a janela | — |
-| `stats.py` | Sessões de prática e os números das estatísticas (barras, sequência) | Desenhar |
+| `stats.py` | Sessões de prática e os números das estatísticas (barras, sequência, horários, presets esquecidos) | Desenhar |
 | `backup.py` | As cópias de segurança: uma por dia em `dados\copias\`, a segunda pasta, a limpeza das antigas e a leitura conferida de uma cópia | Trocar os dados do programa (`PresenceApp.restore`) |
 | `repertoire.py` | As músicas da pessoa (faixas, presets, situação, anotação) em `dados\repertorio.json`, e o tempo de cada uma, calculado das sessões | Desenhar; saber qual faixa está aberta |
 | `stage.py` | O palco pronto: abrir o Guitar Rig já com o preset e a faixa de uma música, ou trocar com ele aberto, passo a passo, numa thread; a cópia do estado e de quem é o tempo sem faixa | Montar o arquivo (`gr7_edit.py`), clicar (`gr7_window.py`), desenhar |
+| `preset_opener.py` | O botão que abre um preset solto (o "Tocar" das Estatísticas e o preset do dia): o clique, os recados e a pergunta | Mexer no Guitar Rig (`stage.py`) |
+| `preset_of_day.py` | O preset do dia: a escolha, numa thread, entre os nunca tocados, e a de hoje em `dados\preset-do-dia.json` | Desenhar ou abrir o preset |
+| `retrospective.py` | Os números de um mês ou de um ano, a partir das sessões | Desenhar |
+| `spreadsheet.py` | A planilha do histórico (.csv), em `dados\planilhas\` | Desenhar o botão (`stats_page.py`) |
 | `gr7_edit.py` | Monta um `LastEditBuffer.tle` com outro preset e uma faixa, sem ler nem gravar arquivo | Decidir quando usar |
 | `gr7_window.py` | Os cliques na janela do Guitar Rig aberto, cada passo conferido na tela | Decidir o que carregar |
 | `stage_view.py` | O palco pronto na página Repertório: o que cada música abre, os recados e a metade "O palco" do quadro | Mexer no Guitar Rig |
@@ -88,8 +92,9 @@ tray (thread principal, tkinter + pystray) ◄── status e aviso de versão n
 | `achievements.py` | O catálogo das conquistas, a conta a partir das sessões, os pontos e o registro em `dados\conquistas.json` | Desenhar, avisar ou falar com o Discord |
 | `achievement_view.py` | O que se mostra de uma conquista: nome com nível, números, cor da medalha, as frases do aviso, do cartão do Discord e do destaque do Painel | Desenhar, mandar o aviso ou falar com o Discord |
 | `main_window.py` | A janela principal: barra lateral, rolagem, cliques, o painel que desliza por cima da página, a escala do monitor em que ela está, barra de título escura | Desenhar o conteúdo das páginas |
-| `dashboard_page.py` | A página Painel: o preset no palco, o cartão no perfil agora, meta e conexões | Decidir o cartão (lê `app.showing`) |
-| `stats_page.py` | A página Estatísticas, desenhada numa imagem, com a linha de 5 conquistas, as músicas mais tocadas e a anotação de cada sessão | Calcular os números (`stats.py`) |
+| `dashboard_page.py` | A página Painel: o preset no palco, o cartão no perfil agora, meta, preset do dia e conexões | Decidir o cartão (lê `app.showing`) |
+| `stats_page.py` | A página Estatísticas, desenhada numa imagem, com a linha de 5 conquistas, os horários, os presets esquecidos, as músicas mais tocadas, a anotação de cada sessão e o botão da planilha | Calcular os números (`stats.py`) |
+| `retrospective_page.py` | A Retrospectiva, que toma o lugar da página Estatísticas até a pessoa voltar | Calcular os números (`retrospective.py`) |
 | `repertoire_page.py` | A página Repertório: ligar, a música aberta agora no palco, as faixas novas, um cartão por música (com a anotação dela), em páginas, e o quadro de editar | Somar o tempo (`repertoire.py`) |
 | `achievements_page.py` | A página Conquistas: o nível de músico, uma medalha por conquista, a linha do tempo; e as medalhas da linha das Estatísticas | Calcular as conquistas (`achievements.py`) |
 | `settings_page.py` | A página Ajustes: as opções do `config.json` e a prévia do cartão | Montar o cartão (usa `presence.py`) |
@@ -331,6 +336,14 @@ comparando com o que ele grava). O arquivo pode ter sobras de uma gravação mai
 **A faixa existe e o Tape Deck não abre.** Um arquivo que por dentro é .wav e se chama .mp3 falhou no primeiro teste do dono do projeto,
 pelo arquivo de estado e pela janela; o .wav de verdade abriu em seguida. O `track_problem` compara o começo do arquivo com o final do
 nome, e avisa sem impedir: não medimos se o Guitar Rig recusa todos.
+
+**O preset tem um nome no arquivo e outro por dentro.** Medido na biblioteca do dono do projeto: 18 de 1.607. O histórico guarda o de dentro, e
+o índice da biblioteca é pelo nome do arquivo: um preset desses nunca pareceria tocado. O preset do dia pula os que não batem, e os
+esquecidos só mostram os que a biblioteca acha.
+
+**A planilha abre no Excel com tudo numa coluna só, ou com #NOME?.** O Excel separa as colunas pelo separador de lista do Windows (`;` em
+português, `,` em inglês), e lê como conta o texto que começa com `=`, `+`, `-` ou `@`, como a anotação "- solo a 80 %". O `spreadsheet.py`
+trata os dois; coluna nova com texto da pessoa passa pelo `_text`.
 
 **O preset tem o rack num formato um pouco diferente.** Os do Guitar Rig fecham as seções sempre com o mesmo recuo; os montados por outro
 programa, não. Não conte com espaços ao procurar uma seção do XML.

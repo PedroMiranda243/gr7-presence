@@ -400,6 +400,9 @@ espaço de cada dia.
 Nas Estatísticas, com o repertório ligado, "Músicas mais tocadas" e "Amplificadores" dividem uma linha, e "Sessões
 recentes" ocupa a de baixo inteira. Desligado, "Amplificadores" e "Sessões recentes" dividem a última linha.
 
+Entre "Dias tocados" e essas listas, "Horários em que você toca" e "Faz tempo que você não toca" dividem uma linha. A Retrospectiva toma a
+página inteira, com "Voltar" no alto: o palco e, embaixo, "O som de" e "Conquistas de" lado a lado.
+
 No Repertório, os cartões das músicas ficam lado a lado: quantos couberem com 350 px ou mais, e nunca menos de 2 (dois de 860 a
 1120 px de janela, quatro em 1920). O quadro de uma música aberta usa a largura toda e entra no começo da linha em que estava o cartão
 dela, para não deixar um buraco no meio.
@@ -530,6 +533,19 @@ hoje. O espaço vazio do cartão é um contorno tracejado (6 ligado, 4 desligado
   ("Editar", se já há anotação). A anotação fica embaixo do preset (13, text-lead). Num painel com menos de 520 px por
   dentro, a sessão tem duas linhas (o preset e, embaixo, o dia e o tempo; 54 de altura) e a anotação usa a largura toda. O
   botão abre um campo na própria linha, com "Guardar" ao lado.
+- **Horários:** a frase (13,5, text-soft) e, embaixo, 7 linhas (domingo em cima) por 24 quadradinhos de 15 de altura e raio 3, com 3 de folga, na
+  mesma escala de cor do calendário. O tom é a parte do horário mais tocado (25, 50 e 75 %; menos de 2 % é vazio). A primeira coluna é a hora em
+  que o dia de prática vira; os rótulos vão de 4 em 4 horas. O quadradinho alarga com a janela.
+- **Preset esquecido (linha):** 50 de altura, com o nome, "há 47 dias · 2 h 10 no total" (muted) e o botão "Tocar". Abrindo, a segunda linha
+  vira o recado do palco pronto; com uma pergunta ou um erro, a linha cresce para os botões caberem.
+- **Planilha:** o botão secundário "Exportar planilha" na linha do título de "Sessões recentes". Salva, ele vira "Planilha salva" em verde
+  com o `check` (só o `check`, se o painel for estreito) e o botão "Mostrar na pasta". Se falhar, "Não salvou. Tentar de novo".
+- **Palco da Retrospectiva:** as setas (34 × 34, apagadas no fim) com o mês ou o ano no meio (Archivo 700, 17), o tempo em Archivo 46 e
+  a frase. À direita, quatro números em duas colunas (Archivo 800, 21, sobre 13 em text-soft); se não couberem ao lado do tempo, uma linha só embaixo da
+  frase (17). No pé, uma barra por dia ou por mês, com a maior acesa e o tempo dela em cima: aqui a luz marca o recorde, e não o hoje.
+- **O som de um período:** até quatro linhas de 44 (Preset, Amplificador, Música, Estilo): o tipo em muted, o mais tocado em 14/600 e o tempo.
+- **Preset do dia (painel do Painel):** entre a meta e as conexões, só para quem ligou. O nome em Archivo 700, 17, a origem, o amplificador e até dois
+  estilos (13, text-soft), e os botões "Abrir no Guitar Rig" e "Sugerir outro". Aberto ou tocado, uma frase com o `check` verde no lugar deles.
 - **Prévia do Discord:** reproduz o cartão real nas cores do Discord (card, raio 8, imagem de 64 com o
   amplificador desenhado, quatro linhas, botões de 30 px). Montada pelas mesmas funções que mandam a
   atividade. Embaixo, tracinhos de 16 × 4 indicam o cartão do rodízio (âmbar o atual), com "cartão 1 de 4 · troca a cada

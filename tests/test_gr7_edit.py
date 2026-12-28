@@ -40,6 +40,13 @@ class BuildStateTest(unittest.TestCase):
         info = parse_buffer(build_state(state_tle(), Deck(), full_preset(), FUNK["name"], True))
         self.assertEqual(info.preset_uri, f"GR7://RackPreset/Factory/Guitar Rig 7 Pro/{FUNK['name']}")
 
+    def test_without_a_deck_the_tape_deck_stays(self):
+        """Um preset aberto sozinho não tira a faixa que a pessoa deixou lá."""
+        before = build_state(state_tle(), DECK, full_preset(), FUNK["name"], False)
+        after = build_state(before, None, full_preset(), FUNK["name"], False)
+        self.assertEqual(values(rack_of(after), "TapeDeck 1"), values(rack_of(before), "TapeDeck 1"))
+        self.assertEqual(values(rack_of(after), "TapeDeck 1")["te"], values(rack_of(self.build()), "TapeDeck 1")["te"])
+
     def test_only_the_sound_changes(self):
         rack = rack_of(self.build())
         mark = lambda part: rack.split(f'name="{part}">')[1].split('mark="')[1].split('"')[0]

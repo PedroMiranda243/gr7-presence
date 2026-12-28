@@ -14,7 +14,7 @@ from gr7_presence.gr7_state import PresetInfo, PresetReader
 from gr7_presence.preset_library import PresetLibrary
 from gr7_presence.repertoire import (LEARNING, READY, REPEAT_PART, Repertoire, Setup, Song, clean_setup, clean_song, new_song, played,
                                      suggestions, top_songs)
-from gr7_presence.stage import DONE, FAILED, OnStage, Status
+from gr7_presence.stage import DONE, FAILED, OnStage, Status, loose
 from gr7_presence.stats import Stats
 
 TODAY = date(2026, 12, 26)
@@ -253,6 +253,10 @@ class LoopTest(unittest.TestCase):
             self.app.stage.on_end(status)
         self.assertEqual(notes, [("Palco pronto.", "Palco pronto. Falta ajustar à mão no Tape Deck: velocidade em 80\u00a0%."),
                                  ("O palco não ficou pronto", "O Guitar Rig não abriu.")])
+        notes.clear()                             # um preset solto não é música nenhuma: só a falha vira aviso
+        for status in (Status(loose("Riff").id, DONE, "stage_done"), Status(loose("Riff").id, FAILED, "stage_err_no_preset")):
+            self.app.stage.on_end(status)
+        self.assertEqual(notes, [("O preset não abriu", "Este preset não está mais no Guitar Rig.")])
 
     def test_names_never_reach_the_log(self):
         self.config.update("repertoire", True)

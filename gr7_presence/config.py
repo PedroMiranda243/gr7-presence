@@ -49,9 +49,10 @@ DEFAULTS: dict = {
     # Meta da semana, em horas (0 = sem meta). A semana começa no domingo. É uma segunda barra no Painel.
     "weekly_goal_hours": 0,
     # Extras, desligados até a pessoa ligar: o repertório, que guarda o nome das faixas do Tape Deck e o tempo de
-    # cada uma; o resumo no começo da semana; a hora (1 a 23) em que lembra da meta do dia, se ainda falta tempo;
-    # e depois de quantos minutos seguidos sugere descansar (0 = desligado).
+    # cada uma; o preset do dia no Painel; o resumo no começo da semana; a hora (1 a 23) em que lembra da meta do
+    # dia, se ainda falta tempo; e depois de quantos minutos seguidos sugere descansar (0 = desligado).
     "repertoire": False,
+    "preset_of_day": False,
     "notify_week": False,
     "goal_reminder_hour": 0,
     "rest_reminder_minutes": 0,

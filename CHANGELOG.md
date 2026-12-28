@@ -9,6 +9,26 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 
 ## [Não lançado]
 
+O que os números contam: a que horas você toca, o que ficou esquecido, um resumo de cada mês e de cada ano, e o histórico inteiro
+numa planilha.
+
+### Novidades
+- **Retrospectiva.** O botão novo no alto das **Estatísticas** abre um mês ou um ano: quanto você tocou, a comparação com o anterior, a
+  maior sequência de dias, a maior sessão, os presets novos, o som mais tocado e as conquistas que saíram. As setas passam de um mês
+  para o outro.
+- **Horários em que você toca.** Um mapa da semana, hora por hora, com uma frase que diz o seu horário preferido. Ele segue o período
+  escolhido no alto da página, e a noite que passa da meia-noite fica no dia em que começou.
+- **Faz tempo que você não toca.** Até 4 presets que você já tocou bastante (10 minutos ou mais) e não abre há 30 dias ou mais. O botão
+  **Tocar** abre o preset no Guitar Rig.
+- **Preset do dia.** Um preset que você nunca tocou, sugerido no Painel uma vez por dia, do instrumento que você mais toca. Dá para abrir ali
+  mesmo ou pedir outro. Vem desligado: ligue em **Ajustes › Extras**.
+- **Exportar planilha.** Nas sessões recentes, um clique salva o seu histórico inteiro num arquivo que o Excel abre: uma linha por sessão,
+  com o dia, as horas, os presets, o amplificador e a sua anotação. Com o repertório ligado, a música também. As planilhas ficam em
+  `dados\planilhas`, e uma nova nunca substitui a anterior.
+
+Ao abrir um preset por um desses botões, o programa pergunta antes se o som aberto não estiver salvo, e a faixa do Tape Deck continua
+onde estava. Funciona no programa Guitar Rig 7, não no plugin dentro de uma DAW.
+
 ## [1.7.0] - 2026-12-27
 
 As suas músicas no programa: quanto tempo você passou em cada uma e, num clique, o Guitar Rig pronto para tocar. O repertório

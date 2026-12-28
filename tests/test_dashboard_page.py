@@ -12,6 +12,8 @@ from gr7_presence.dashboard_page import NOTE, BottomPanel, DashboardPage
 from gr7_presence.detector import Target
 from gr7_presence.gr7_state import PresetInfo
 from gr7_presence.i18n import Translator
+from gr7_presence.preset_of_day import Pick
+from gr7_presence.stage import ASKING, FAILED, Status
 from gr7_presence.stats import Stats
 
 TODAY = date(2026, 11, 7)
@@ -58,6 +60,81 @@ class DashboardCase(unittest.TestCase):
         secs = minutes * 60
         self.stats.sessions.append({"start": start, "seconds": secs, "days": {day.isoformat(): secs},
                                     "presets": {preset: secs}, "last_preset": preset})
+
+
+class DayPresetTest(DashboardCase):
+    """O preset do dia: só para quem ligou, entre a meta e as conexões."""
+
+    def setUp(self):
+        super().setUp()
+        self.day = mock.Mock(choosing=False)
+        self.day.get.return_value = Pick(TODAY.isoformat(), "Vidro e Fumaça", True, "Plex", ("Blues", "Clean"))
+        self.day.played.return_value = 0.0
+        self.app.preset_of_day = self.day
+        self.app.stage = mock.Mock(busy=False, status_of=lambda _id: None)
+        self.app.config["preset_of_day"] = True
+        self.page = DashboardPage(self.app, today=lambda: TODAY, now=lambda: NOW)
+
+    def keys(self, width: float = 882) -> list[str]:
+        return [r.key for r in self.page.render(width, 1.0, self.t).regions]
+
+    def titles(self) -> list[str]:
+        return [panel.title for panel in self.page._panels(self.t, self.app.last_state)]
+
+    def says(self) -> list[str]:
+        said = []
+        with mock.patch.object(K.Painter, "paragraph", lambda p, x, top, text, *a: said.append(text) or 20):
+            self.page.render(882, 1.0, self.t)
+        return said
+
+    def test_only_for_who_turned_it_on(self):
+        self.assertEqual(self.titles(), ["Meta de hoje", "Preset do dia", "Conexões"])
+        self.app.config["preset_of_day"] = False
+        self.day.get.reset_mock()
+        self.assertEqual(self.titles(), ["Meta de hoje", "Conexões"])
+        self.day.get.assert_not_called()                      # desligado, ninguém nem escolhe
+        self.assertFalse(DEFAULTS["preset_of_day"])
+
+    def test_nothing_to_suggest(self):
+        self.day.get.return_value = None
+        self.assertNotIn("Preset do dia", self.titles())
+
+    def test_opens(self):
+        self.assertTrue({"day_open", "day_another"} <= set(self.keys()))
+        next(r for r in self.page.render(882, 1.0, self.t).regions if r.key == "day_open").action()
+        self.assertEqual(self.app.stage.prepare.call_args.args[0].stage.preset, "Vidro e Fumaça")
+        self.app.stage.busy = True
+        self.assertNotIn("day_open", self.keys())
+
+    def test_suggest_another(self):
+        self.page.host = mock.Mock()
+        self.page.on_change = mock.Mock()
+        self.day.choosing = True
+        next(r for r in self.page.render(882, 1.0, self.t).regions if r.key == "day_another").action()
+        self.day.another.assert_called_once()
+        self.page.on_change.assert_not_called()               # ainda escolhendo
+        again = self.page.host.later.call_args.args[1]
+        self.day.choosing = False
+        again()
+        self.page.on_change.assert_called_once()
+
+    def test_open_and_played(self):
+        self.app.last_state = (PresetInfo(name="Vidro e Fumaça"), Target("standalone", 1, NOW), [], None)
+        self.assertIn("Aberto no Guitar Rig.", self.says())
+        self.day.played.return_value = 12 * 60.0
+        self.assertIn("Você tocou 12 min com ele. Amanhã tem outro.", self.says())
+        self.assertNotIn("day_open", self.keys())
+
+    def test_draws_everywhere(self):
+        self.day.get.return_value = Pick("d", "Um Nome de Preset Muito Comprido Mesmo Com Tudo Ligado", False, "Um Amplificador Comprido",
+                                         ("Alternative Rock", "Experimental"))
+        for status in (None, Status("s", ASKING, "stage_ask"), Status("s", FAILED, "stage_err_no_ocr")):
+            self.app.stage.status_of = lambda _id, status=status: status
+            for lang in ("pt", "en"):
+                for width in (782, 882, 1042, 1842):
+                    r = self.page.render(width, 1.0, Translator(lang))
+                    self.assertEqual(r.image.width, width)
+                    self.assertLessEqual(max(x.y1 for x in r.regions), r.height)
 
 
 class DashboardTest(DashboardCase):
