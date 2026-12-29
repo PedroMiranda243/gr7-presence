@@ -71,7 +71,8 @@ A cada 5 segundos, o `app.tick()`:
 | pystray | Ícone e menu da bandeja (`run_detached`) | Tem o próprio laço de mensagens do Windows |
 | `presence` | O loop do `app` | Captura, OCR e Discord não podem travar a interface |
 | `updates` | Uma consulta ao GitHub, e termina | Rede lenta não pode atrasar o loop |
-| `palco` | Abre ou muda o Guitar Rig para uma música, e termina | São vários segundos esperando a tela dele |
+| `palco` | Abre ou muda o Guitar Rig para uma música ou um preset solto, e termina | São vários segundos esperando a tela dele |
+| `preset-do-dia` | Escolhe o preset do dia, e termina | Pode precisar abrir centenas de presets até achar um |
 | `copias` | Leva as cópias de segurança para a segunda pasta, e termina | Um disco de rede ou o OneDrive podem demorar |
 | `download` | Baixa e confere o zip depois do "Atualizar agora" | A janela continua respondendo durante o download |
 
@@ -96,7 +97,7 @@ thread mexe em widget do tkinter.
 ## A janela principal
 
 Uma janela só (`main_window.py`), com uma barra lateral e uma página para cada assunto: Painel,
-Estatísticas, Repertório, Conquistas e Ajustes (e Atualização, quando há versão nova). Cada página tem
+Estatísticas, Repertório, Conquistas e Ajustes (e Atualização, quando há versão nova). A Retrospectiva fica dentro das Estatísticas. Cada página tem
 `render(largura, escala, t)` e devolve uma imagem do Pillow com as áreas clicáveis. O Tkinter só mostra
 essa imagem num `Canvas`, rola com a roda do mouse, repassa os cliques e redesenha a cada 10 segundos.
 
@@ -148,6 +149,10 @@ Sem faixa no Tape Deck, nada na tela diz que música é. O `Stage.playing` guard
 enquanto o preset carregado for dela: noutro preset ela espera, e volta com o preset. Sai de vez quando a pessoa abre uma faixa, dá
 play na que sobrou da música anterior ou fecha o Guitar Rig.
 
+O "Tocar" dos presets esquecidos (Estatísticas) e o preset do dia (Painel) usam o mesmo caminho, com um preset solto (`stage.loose`): uma
+música de mentira, só com o preset. Ele não mexe na faixa do Tape Deck, e o tempo não vai para música nenhuma. O botão, os recados e a
+pergunta são do `preset_opener.py`.
+
 ## Arquivos de dados
 
 Tudo em `dados\`, dentro da pasta do programa (ver a decisão D3). Quem lê e grava é o `files.py`: ele tenta de novo
@@ -162,6 +167,8 @@ para ler nunca é regravado:
 | `copias\` | As cópias de segurança (`gr7-copia-<data>-<hora>.zip`, com `stats.json`, `conquistas.json`, `repertorio.json` e `config.json`): as 14 últimas e uma por mês, por 12 meses |
 | `guitar-rig\` | As 5 últimas cópias do `LastEditBuffer.tle`, feitas antes de o palco pronto trocá-lo |
 | `repertorio.json` | As músicas (nome, situação, faixas, presets ligados, anotação, palco) e as faixas ignoradas. O tempo não fica aqui: ele vem das sessões do `stats.json`. Só existe para quem usou o repertório |
+| `preset-do-dia.json` | O preset do dia e os recusados no "Sugerir outro". Só existe para quem ligou o preset do dia |
+| `planilhas\` | As planilhas do histórico que a pessoa salvou. O programa só cria, nunca lê, troca nem apaga |
 | `avisos.json` | A última semana resumida e o último dia do lembrete da meta, para reiniciar não repetir um aviso |
 | `conquistas.json` | As marcas de conquista já destravadas (com o dia em que saíram), as ainda não vistas e o cartão de 24 h do Discord; um arquivo ilegível vira `conquistas.corrompido-<horário>.json` e o registro recomeça em silêncio |
 | `gr7_presence.log` | Log rotativo (512 KB, 3 arquivos) |

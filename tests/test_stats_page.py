@@ -11,10 +11,11 @@ from gr7_presence.achievements import unlocks
 from gr7_presence.i18n import Translator
 from gr7_presence.main_window import MainWindow
 from gr7_presence.repertoire import Song
-from gr7_presence.stats import Stats, clean_session
+from gr7_presence.stage import ASKING, Status
+from gr7_presence.stats import Stats, clean_session, hour_grid
 from gr7_presence import ui_kit as K
-from gr7_presence.stats_page import (CAL_GAP, CAL_LEFT, CAL_WEEKS, CHART_W_BASE, StatsPage, calendar_grid, level,
-                                     nice_ticks)
+from gr7_presence.stats_page import (CAL_GAP, CAL_LEFT, CAL_WEEKS, CHART_W_BASE, LEAD, StatsPage, ago, calendar_grid, heat_level,
+                                     hour_words, level, nice_ticks)
 
 TODAY = date(2026, 11, 7)
 
@@ -178,7 +179,7 @@ class StatsPageTest(unittest.TestCase):
         changed = []
         page.on_change = lambda: changed.append(page.period)
         self.assertEqual([reg.key for reg in r.regions if not reg.key.startswith("write:")],
-                         ["days", "weeks", "all", "see_all"])
+                         ["days", "weeks", "all", "retro", "see_all", "export"])
         r.regions[1].action()
         self.assertEqual((page.period, changed), ("weeks", ["weeks"]))
         r.regions[1].action()                      # de novo no mesmo: não redesenha à toa
@@ -217,6 +218,101 @@ class StatsPageTest(unittest.TestCase):
         facts = page._facts(page._collect(), Translator("pt"))
         self.assertEqual(facts[0][0], "3 dias seguidos")
         self.assertEqual(facts[0][1], "tocando. É o seu recorde!")
+
+
+class HabitsTest(unittest.TestCase):
+    """A linha dos horários e dos presets esquecidos."""
+
+    def page(self, stage=None, turn: int = 4) -> StatsPage:
+        self.stats = make_stats(self)
+        self.stats.turn_hour = lambda: turn
+        return StatsPage(self.stats, lambda: 30, today=lambda: TODAY, stage=stage)
+
+    def forget(self, *names: str, back: int = 47) -> None:
+        d = TODAY - timedelta(days=back)
+        start = datetime(d.year, d.month, d.day, 12).timestamp()
+        self.stats.sessions.insert(0, {"start": start, "end": start + 3600, "seconds": 3600.0, "days": {d.isoformat(): 3600.0},
+                                       "presets": {name: 900.0 + i for i, name in enumerate(names)}, "amps": {}, "last_preset": names[0]})
+
+    def fake_stage(self, *names: str):
+        return mock.Mock(busy=False, library=mock.Mock(index={n.lower(): (n, None, True) for n in names}), status_of=lambda _id: None)
+
+    def test_the_sentence(self):
+        page = self.page()
+        said = []
+        with mock.patch.object(K.Painter, "text", lambda p, x, top, text, *a, **k: said.append(text) or 0):
+            for sessions in ([], [{"start": datetime(2026, 11, 4, 21).timestamp(), "end": datetime(2026, 11, 4, 23).timestamp(), "seconds": 7200.0}],
+                             [{"start": datetime(2026, 11, 8, 1).timestamp(), "end": datetime(2026, 11, 8, 3).timestamp(), "seconds": 7200.0}]):
+                page._hours(K.Painter(400, 300, 1.0), 0, 0, 368, {"hours": hour_grid(sessions, turn_hour=4), "turn": 4}, Translator("pt"))
+        self.assertEqual(said, ["Aparece aqui quando você tocar um pouco.", "Você toca mais na quarta, das 21 h às 23 h.",
+                                "Você toca mais no sábado, da 1 h às 3 h."])        # a madrugada de domingo é a noite de sábado
+
+    def test_every_sentence_fits(self):
+        m = K.Painter(1, 1, 1.0)
+        for lang in ("pt", "en"):
+            t = Translator(lang)
+            for day in t("weekdays_on").split(","):
+                for hour in range(24):
+                    text = t("hours_best", day=day, start=hour_words("hour_from", hour, t), end=hour_words("hour_to", (hour + 2) % 24, t))
+                    self.assertLessEqual(m.measure(text, LEAD), 318, text)            # a coluna da janela mínima
+
+    def test_shades(self):
+        self.assertEqual([heat_level(s) for s in (0, 0.02, 0.03, 0.25, 0.5, 0.51, 0.75, 0.76, 1)], [0, 0, 1, 1, 2, 3, 3, 4, 4])
+
+    def test_how_long_ago(self):
+        t = Translator("pt")
+        said = [ago(TODAY - timedelta(days=n), TODAY, t) for n in (30, 59, 60, 364, 365, 800)]
+        self.assertEqual(said, ["há 30 dias", "há 59 dias", "há 2 meses", "há 12 meses", "há 1 ano", "há 2 anos"])
+
+    def test_play_again(self):
+        stage = self.fake_stage("Vidro", "Névoa")
+        page = self.page(stage)
+        self.forget("Vidro", "Névoa", "Apagado")
+        regions = page.render(882, 1.0, Translator("pt")).regions
+        self.assertEqual([r.key for r in regions if r.key.startswith("play:")], ["play:Névoa", "play:Vidro"])   # o apagado não está
+        next(r for r in regions if r.key == "play:Vidro").action()
+        self.assertEqual(stage.prepare.call_args.args[0].stage.preset, "Vidro")
+        stage.busy = True                                       # um de cada vez
+        self.assertFalse([r for r in page.render(882, 1.0, Translator("pt")).regions if r.key.startswith("play:")])
+
+    def test_question_in_the_line(self):
+        stage = self.fake_stage("Vidro")
+        page = self.page(stage)
+        self.forget("Vidro")
+        stage.status_of = lambda song: Status(song, ASKING, "stage_ask")
+        for width in (782, 882, 1842):
+            keys = [r.key for r in page.render(width, 1.0, Translator("pt")).regions]
+            self.assertTrue({"stage_swap:Vidro", "rep_cancel:Vidro"} <= set(keys))
+        self.forget("Névoa", "Brisa", "Fumaça")                 # com quatro na lista, o painel cresce para a pergunta caber
+        stage.library.index = {}
+        asking = page.render(882, 1.0, Translator("pt")).height
+        stage.status_of = lambda _song: None
+        self.assertGreater(asking, page.render(882, 1.0, Translator("pt")).height)
+
+    def test_without_the_library_there_is_a_list_but_no_button(self):
+        page = self.page(self.fake_stage())
+        self.forget("Vidro")
+        self.assertEqual([name for name, *_ in page._collect()["forgotten"]], ["Vidro"])
+        self.assertFalse([r for r in page.render(882, 1.0, Translator("pt")).regions if r.key.startswith("play:")])
+
+    def test_coming_back_while_a_preset_opens(self):
+        stage = self.fake_stage("Vidro")
+        page = self.page(stage)
+        page.host = mock.Mock()
+        page.on_show()
+        page.host.later.assert_not_called()
+        stage.busy = True
+        page.on_show()
+        page.host.later.assert_called_once()
+
+    def test_draws_everywhere(self):
+        long = "Um Nome de Preset Muito Comprido Mesmo Com Tudo Ligado"
+        page = self.page(self.fake_stage(*(f"{long} {i}" for i in range(4))))
+        self.forget(*(f"{long} {i}" for i in range(4)))
+        for lang in ("pt", "en"):
+            for width in (782, 882, 1042, 1842):
+                r = page.render(width, 1.0, Translator(lang))
+                self.assertEqual(r.image.size, (width, round(r.height)))
 
 
 class NoteTest(unittest.TestCase):

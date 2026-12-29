@@ -262,6 +262,13 @@ def _owners(songs: Iterable[Song]) -> dict[str, str]:
     return {track: s.id for s in songs for track in s.tracks}
 
 
+def song_names(session: dict, songs: list[Song]) -> list[str]:
+    """As músicas de uma sessão, pelo nome que a pessoa deu, da mais tocada para a menos."""
+    names = {s.id: s.name for s in songs}
+    return [names[song_id] for song_id, _seconds in _song_parts(session, _owners(songs), set(names)).most_common()
+            if names[song_id]]
+
+
 def played(sessions: list[dict], songs: list[Song], today: date, turn_hour: int = 0) -> tuple[dict[str, Played],
                                                                                               dict[str, Played]]:
     """O tempo de cada música (pelo id) e o de cada faixa que não é de nenhuma (pelo nome)."""

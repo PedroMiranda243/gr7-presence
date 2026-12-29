@@ -1,3 +1,4 @@
+import ctypes
 import os
 import tempfile
 import unittest
@@ -181,6 +182,25 @@ class RackEmptyTest(unittest.TestCase):
 
     def test_too_small(self):
         self.assertIsNone(rack_is_empty(Image.new("RGB", (300, 200)), 250, 150))
+
+
+class MainWindowTest(unittest.TestCase):
+    """Janelas de verdade, fora da tela e sem desenho (em camadas, sem opacidade definida)."""
+
+    def window(self, kind: str, w: int, h: int) -> int:
+        user32 = ctypes.WinDLL("user32")
+        user32.CreateWindowExW.restype = ctypes.c_void_p
+        popup_visible, layered_no_focus = 0x80000000 | 0x10000000, 0x80000 | 0x8000000 | 0x80
+        hwnd = user32.CreateWindowExW(layered_no_focus, kind, "", popup_visible, -30000, -30000, w, h, None, None, None, None)
+        self.assertTrue(hwnd)
+        self.addCleanup(user32.DestroyWindow, ctypes.c_void_p(hwnd))
+        return hwnd
+
+    def test_the_file_dialog_is_not_the_guitar_rig(self):
+        guitar_rig = self.window("Static", 5000, 3000)
+        self.window("Static", 300, 200)
+        self.window("#32770", 6000, 4000)
+        self.assertEqual(live.main_window(os.getpid()), guitar_rig)
 
 
 class TrackTest(unittest.TestCase):

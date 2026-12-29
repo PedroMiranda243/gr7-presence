@@ -19,6 +19,8 @@ class TranslationsTest(unittest.TestCase):
             self.assertEqual(len(t("weekdays_short").split(",")), 7)
             self.assertEqual(len(t("weekday_initials").split(",")), 7)
             self.assertEqual(len(t("months_short").split(",")), 12)
+            self.assertEqual(len(t("months_long").split(",")), 12)
+            self.assertEqual(len(t("weekdays_on").split(",")), 7)
 
     def test_dates(self):
         self.assertEqual(Translator("pt")("date_short", d=5, m=8), "05/08")

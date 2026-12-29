@@ -54,4 +54,9 @@ com o cabeçote, vista de lado, escolhida por ele nos exemplos; o amplificador c
 ele deixou crescer um pouquinho para o desenho ficar nítido (2026-12-27).
 Tamanho da janela: o dono pediu a janela padrão um pouco maior, para caber tudo sem rolar; passou de 960 x 640 para 960 x 730 (2026-12-27).
 
+ESTATÍSTICAS 1.8.0: aprovada pelo dono do projeto a partir de exemplos (2026-12-28, "Aprovo tudo"). Uma linha nova com "Horários em que você toca" e
+"Faz tempo que você não toca" (com "Tocar"); "Exportar planilha" nas sessões recentes, que salva num clique; a Retrospectiva de mês e de ano, aberta por
+um botão ao lado do período, dentro da mesma aba; e, no Painel, o "Preset do dia", desligado até a pessoa ligar nos Extras, só com presets do
+instrumento que ela mais toca.
+
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

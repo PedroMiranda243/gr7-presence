@@ -44,6 +44,7 @@ gdi32.GetDIBits.argtypes = [wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, winty
                             wintypes.LPVOID, wintypes.UINT]
 
 PW_CLIENTONLY, PW_RENDERFULLCONTENT = 0x1, 0x2
+DIALOG_CLASS = "#32770"         # a classe das janelas de diálogo do Windows, como a de abrir e salvar arquivos
 _EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 AUDIO_EXTENSIONS = {".wav", ".mp3", ".aif", ".aiff", ".flac", ".ogg", ".m4a", ".wma"}
@@ -80,14 +81,21 @@ def set_dpi_aware() -> None:
         user32.SetProcessDPIAware()
 
 
+def window_class(hwnd: int) -> str:
+    name = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(wintypes.HWND(hwnd), name, len(name))
+    return name.value
+
+
 def main_window(pid: int) -> int | None:
-    """Maior janela visível do processo."""
+    """Maior janela visível do processo, sem contar as de diálogo: a de abrir arquivos pode ser maior que a do Guitar Rig, e
+    o "Organizar" dela já foi lido como o nome de um preset."""
     found: list[tuple[int, int]] = []
 
     def callback(hwnd, _lparam):
         owner = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if owner.value == pid and user32.IsWindowVisible(hwnd):
+        if owner.value == pid and user32.IsWindowVisible(hwnd) and window_class(hwnd) != DIALOG_CLASS:
             r = wintypes.RECT()
             user32.GetClientRect(hwnd, ctypes.byref(r))
             found.append((r.right * r.bottom, hwnd))

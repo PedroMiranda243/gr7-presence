@@ -3,21 +3,33 @@
 De cima para baixo: o gráfico com a luz na barra de hoje e os números ao lado; uma linha com 5
 conquistas (as mais recentes e as mais perto do próximo nível) e o link para a página Conquistas; o
 calendário dos dias tocados (16 semanas ou mais, conforme a largura) e os presets mais tocados; os
-amplificadores e as sessões recentes, cada uma com a sua anotação (o lápis). Com o repertório ligado, as
-músicas mais tocadas ficam ao lado dos amplificadores, e as sessões recentes ocupam a largura toda.
+horários em que a pessoa toca e os presets que ela largou; os amplificadores e as sessões recentes, cada uma com
+a sua anotação, e o botão da planilha. Com o repertório ligado, as músicas mais tocadas ficam ao lado dos
+amplificadores, e as sessões recentes ocupam a largura toda. O botão Retrospectiva troca a página inteira pela
+do `retrospective_page.py`.
 """
 from __future__ import annotations
 
+import logging
 import math
+import subprocess
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Callable
 
+from . import spreadsheet
 from . import ui_kit as K
 from .achievements import AchievementTracker, Result, collect_facts, evaluate
 from .achievements_page import Badge, badge, badge_height, draw_badge, first_session, highlights
 from .i18n import Translator, format_time
+from .preset_opener import PresetOpener, draw_button
 from .repertoire import NOTE_MAX, Song, top_songs
-from .stats import Bar, Stats, day_totals, period_bars, period_start, sessions_since, top_in, week_start
+from .retrospective_page import RetrospectiveView
+from .stage import Stage
+from .stats import (Bar, Stats, best_hours, day_totals, forgotten, hour_grid, period_bars, period_start, sessions_since, top_in,
+                    week_start)
+
+log = logging.getLogger(__name__)
 
 PAD_X, PAD_TOP, PAD_BOTTOM, GAP = 24, 20, 24, 14
 CHART_H, FACTS_W = 232, 230
@@ -43,6 +55,8 @@ VALUE = K.Style(12, 700, K.GLOW)
 CAL = K.Style(10.5, 400, K.FAINT, line=1.0)
 LEGEND = K.Style(11.5, 400, K.FAINT)
 LINK = K.Style(12.5, 600, K.AMBER, line=1.2)
+LEAD = K.Style(13.5, 400, K.TEXT_SOFT, line=1.4)
+GOOD = K.Style(13, 600, K.GREEN, line=1.35)
 BADGE_COLS = 5
 LIGHT = [(0.0, (255, 179, 71, 0.32)), (0.55, (255, 106, 61, 0.12)), (1.0, (17, 19, 26, 0.0))]
 ROW_H = 6 + 13 * 1.4 + 6
@@ -53,6 +67,10 @@ REC_NAME, REC_TIME = 142, 24             # onde começa o preset, e o espaço en
 CAL_CELL, CAL_GAP, CAL_LEFT, CAL_TOP = 13, 4, 20, 18
 CAL_WEEKS = 16           # o mínimo; janela mais larga mostra mais semanas
 LIST_BAR, LIST_VALUE, LIST_NAME = 92, 56, 200   # medidas do exemplo; a barra fica com o que sobrar
+HEAT_LEFT, HEAT_ROW, HEAT_CELL = 34, 18, 15      # os horários: a coluna dos dias, o passo e a altura do quadradinho
+HEAT_H = 24 + 7 * HEAT_ROW + 18 + 10 + 14
+HEAT_STEPS = (0.02, 0.25, 0.5, 0.75)             # do pico, onde muda o tom
+OLD_ROW = 50                                     # um preset esquecido, com o botão "Tocar"
 
 
 def calendar_grid(width: float) -> tuple[int, float]:
@@ -72,6 +90,30 @@ def level(seconds: float) -> int:
     return 0 if seconds <= 0 else 1 if m <= 20 else 2 if m <= 45 else 3 if m <= 75 else 4
 
 
+def heat_level(share: float) -> int:
+    """Tom de um horário: a parte do horário mais tocado. Menos de 2 % é como nada, uma sobra de uma sessão."""
+    return sum(share > step for step in HEAT_STEPS)
+
+
+def hour_words(key: str, hour: int, t: Translator) -> str:
+    """"das 21 h", "da meia-noite", "à 1 h": cada hora com a preposição dela."""
+    return t(f"{key}_{hour}") if hour in (0, 1, 12) else t(key, n=hour)
+
+
+def ago(day: date, today: date, t: Translator) -> str:
+    """"há 47 dias", "há 3 meses", "há 1 ano"."""
+    n = (today - day).days
+    if n < 60:
+        return t("days_ago", n=n)
+    if n < 365:
+        return t("months_ago", n=n // 30)
+    return t("year_ago") if n < 730 else t("years_ago", n=n // 365)
+
+
+def show_in_folder(path: Path) -> None:
+    subprocess.Popen(f'explorer /select,"{path}"')      # em texto: o Explorer não entende as aspas em volta de tudo
+
+
 def nice_ticks(peak_minutes: float) -> tuple[list[int], float]:
     """Linhas do gráfico em passos redondos (30 min, 1 h, 2 h…) e o topo com um pouco de folga."""
     for step in (15, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 3000, 6000, 12000):
@@ -89,7 +131,8 @@ class StatsPage:
 
     def __init__(self, stats: Stats, goal_minutes: Callable[[], int], today: Callable[[], date] = date.today,
                  achievements: AchievementTracker | None = None, clock_today: Callable[[], date] | None = None,
-                 songs: Callable[[], list[Song] | None] = lambda: None):
+                 songs: Callable[[], list[Song] | None] = lambda: None, stage: Stage | None = None,
+                 show_file: Callable[[Path], None] = show_in_folder):
         self.stats = stats
         self.goal_minutes = goal_minutes
         self.today = today                 # o dia de prática (Stats.today)
@@ -102,6 +145,27 @@ class StatsPage:
         self.focused: str | None = None
         self.noting: float | None = None   # a sessão (o começo dela) com a anotação aberta
         self._typed: str | None = None     # o que a pessoa escreveu nela e ainda não foi gravado
+        self.opener = PresetOpener(self, stage) if stage else None      # sem ele (testes), não há o botão "Tocar"
+        self.show_file = show_file
+        self.retro = RetrospectiveView(self, stats)
+        self._sheet: Path | None = None    # a planilha que acabou de ser salva
+        self._sheet_failed = False
+
+    def _open_retro(self) -> None:
+        self._close_note()
+        self.retro.open()
+
+    # ---- a planilha --------------------------------------------------------------------------
+    def _export(self, t: Translator) -> None:
+        self._close_note()                 # a anotação que a pessoa ainda escrevia também vai
+        self._sheet, self._sheet_failed = None, False
+        try:
+            self._sheet = spreadsheet.save(self.stats.path.parent / spreadsheet.FOLDER, self.stats.snapshot(), self.songs(), t,
+                                           self.clock_today())
+        except OSError as exc:
+            log.warning("Não consegui salvar a planilha: %s", exc)
+            self._sheet_failed = True
+        self.on_change()
 
     def set_period(self, period: str) -> None:
         if period != self.period:
@@ -145,7 +209,15 @@ class StatsPage:
 
     def on_show(self) -> None:
         self.focused = None
+        self._sheet, self._sheet_failed = None, False
+        self.retro.close()
         self._close_note()
+        if self.opener and self.opener.busy:       # começou a abrir um preset, foi a outra página e voltou
+            self.opener.watch()
+
+    def go_home(self) -> None:
+        """Clique na aba Estatísticas com ela aberta: sai da Retrospectiva."""
+        self.on_show()
 
     # ---- dados -------------------------------------------------------------------------------
     def _collect(self) -> dict:
@@ -154,10 +226,7 @@ class StatsPage:
         turn = self.stats.turn_hour()
         days = day_totals(sessions, turn)
         summary = self.stats.summary(top=5, recent=5, today=today)
-        try:
-            goal = max(0, int(self.goal_minutes() or 0))
-        except (TypeError, ValueError):   # meta escrita errada no config.json: fica sem meta
-            goal = 0
+        goal = self._goal()
         since = period_start(today, self.period)
         current = self.stats.current
         songs = self.songs()
@@ -169,10 +238,26 @@ class StatsPage:
             "bars": period_bars(days, today, self.period),
             "presets": top_in(sessions, "presets", since, turn_hour=turn),
             "amps": top_in(sessions, "amps", since, turn_hour=turn),
+            "hours": hour_grid(sessions, since, turn), "turn": turn,
+            "forgotten": forgotten(sessions, today, turn, exists=self._exists()),
             "achievements": self._achievements(sessions, today, goal),
             "week_sessions": sessions_since(sessions, today - timedelta(days=6), turn),
             "live_start": current.get("start") if current else None,
         }
+
+    def _exists(self) -> Callable[[str], bool]:
+        """Se um preset do histórico ainda está no Guitar Rig. Sem biblioteca para consultar, vale o histórico."""
+        index = self.opener.stage.library.index if self.opener else {}
+        return (lambda name: name.lower() in index) if index else (lambda _name: True)
+
+    def results(self, sessions: list[dict], today: date) -> list[Result]:
+        return self._achievements(sessions, today, self._goal())
+
+    def _goal(self) -> int:
+        try:
+            return max(0, int(self.goal_minutes() or 0))
+        except (TypeError, ValueError):   # meta escrita errada no config.json: fica sem meta
+            return 0
 
     def _achievements(self, sessions: list[dict], today: date, goal: int) -> list[Result]:
         if self.achievements is not None:
@@ -197,6 +282,8 @@ class StatsPage:
 
     # ---- desenho -----------------------------------------------------------------------------
     def render(self, width: float, scale: float, t: Translator) -> K.Rendered:
+        if self.retro.is_open:
+            return self.retro.render(width, scale, t)
         d = self._collect()
         m = K.Painter(1, 1, scale)                      # só para medir texto
         inner = width - 2 * PAD_X
@@ -218,8 +305,11 @@ class StatsPage:
         heights = [self._session_height(m, s, recent_w - 42, t) for s in d["summary"].recent]
         recent_h = 2 + 36 + 18 + 12 + (sum(heights) or K.paragraph_height(m, t("recent_empty"), EMPTY, recent_w - 42))
         row1 = max(cal_h, presets_h)
+        old = self._forgotten_rows(m, d, col - 42, t)
+        habits_h = 2 + 36 + 18 + 12 + max(HEAT_H, sum(h for *_row, h in old) - 8 if old
+                                          else K.paragraph_height(m, t("forgotten_empty"), EMPTY, col - 42))
         row2 = max(amps_h, 2 + 36 + 18 + 12 + self._list_height(m, d["songs"], col) if with_songs else recent_h)
-        total = PAD_TOP + 36 + GAP + chart_h + GAP + ach_h + GAP + row1 + GAP + row2 + PAD_BOTTOM
+        total = PAD_TOP + 36 + GAP + chart_h + GAP + ach_h + GAP + row1 + GAP + habits_h + GAP + row2 + PAD_BOTTOM
         if with_songs:
             total += GAP + recent_h
 
@@ -229,9 +319,11 @@ class StatsPage:
         y = PAD_TOP
         p.text(PAD_X, y + 3, t("stats_heading"), TITLE)
         labels = [t("period_days"), t("period_weeks"), t("period_all")]
-        _w, _h, segs = K.segmented(p, width - PAD_X, y, labels, PERIODS.index(self.period), list(PERIODS),
-                                   [lambda k=k: self.set_period(k) for k in PERIODS])
+        seg_w, _h, segs = K.segmented(p, width - PAD_X, y, labels, PERIODS.index(self.period), list(PERIODS),
+                                      [lambda k=k: self.set_period(k) for k in PERIODS])
         regions += segs
+        if not d["empty"]:                               # sem nada tocado, não há o que rever
+            draw_button(p, width - PAD_X - seg_w - 10, y + 1, t("retro_title"), self._open_retro, "retro", regions, anchor="r")
         y += 36 + GAP
 
         self._chart_panel(p, PAD_X, y, inner, chart_h, d, facts, facts_h, t)
@@ -249,6 +341,10 @@ class StatsPage:
         self._list(p, cx, cy, cw, d["presets"], t("list_presets_empty") if d["empty"] else t("list_period_empty"))
         y += row1 + GAP
 
+        self._hours(p, *self._panel(p, PAD_X, y, col, habits_h, t("stats_hours")), d, t)
+        self._forgotten(p, *self._panel(p, PAD_X + col + GAP, y, col, habits_h, t("stats_forgotten")), old, regions, t)
+        y += habits_h + GAP
+
         amps_x = PAD_X
         if with_songs:
             cx, cy, cw = self._panel(p, PAD_X, y, col, row2, t("stats_top_songs"))
@@ -262,6 +358,8 @@ class StatsPage:
         else:
             cx, cy, cw = self._panel(p, PAD_X + col + GAP, y, col, row2, t("stats_recent"))
         self._recent(p, cx, cy, cw, d, heights, regions, fields, t)
+        if d["summary"].recent:
+            self._export_button(p, cx, cx + cw, y + 11, regions, t)
         return K.Rendered(p.img, total, regions, fields)
 
     def _panel(self, p: K.Painter, x: float, y: float, w: float, h: float, title: str) -> tuple[float, float, float]:
@@ -396,12 +494,67 @@ class StatsPage:
             cy = y + CAL_TOP + (i % 7) * step
             color = K.CAL_RAMP[0 if d["empty"] else level(days.get(day, 0.0))]
             p.rrect(cx, cy, cell, cell, 3, color, outline=K.GLOW if day == today else None)
-        ly = y + CAL_TOP + 7 * step - CAL_GAP + 10 + 7
-        lx = x + p.label(x, ly, t("legend_less"), LEGEND) + 4
+        self._legend(p, x, y + CAL_TOP + 7 * step - CAL_GAP + 10 + 7, t)
+
+    # ---- horários ----
+    def _hours(self, p: K.Painter, x: float, y: float, w: float, d: dict, t: Translator) -> None:
+        """Uma linha por dia da semana e um quadradinho por hora, a partir da hora em que o dia de prática vira."""
+        grid, turn = d["hours"], d["turn"]
+        best = best_hours(grid)
+        says = t("hours_empty")
+        if best:
+            day, hour = best[0], best[1] + turn
+            says = t("hours_best", day=t("weekdays_on").split(",")[day], start=hour_words("hour_from", hour % 24, t),
+                     end=hour_words("hour_to", (hour + 2) % 24, t))
+        p.text(x, y - 3, says, LEAD, max_w=w)
+        y += 27
+        step, peak = (w - HEAT_LEFT + 3) / 24, max(grid.values(), default=1) or 1
+        names = t("weekdays_short").lower().split(",")
+        for day in range(7):
+            top = y + day * HEAT_ROW
+            p.label(x, top + HEAT_CELL / 2, names[day], CAL)
+            for hour in range(24):
+                p.rrect(x + HEAT_LEFT + hour * step, top, step - 3, HEAT_CELL, 3,
+                        K.CAL_RAMP[heat_level(grid.get((day, hour), 0.0) / peak)])
+        ty = y + 7 * HEAT_ROW + 6
+        for hour in range(0, 24, 4):
+            p.label(x + HEAT_LEFT + hour * step, ty, t("hour_label", n=(hour + turn) % 24), CAL)
+        self._legend(p, x, ty + 21, t)
+
+    @staticmethod
+    def _legend(p: K.Painter, x: float, y: float, t: Translator) -> None:
+        x += p.label(x, y, t("legend_less"), LEGEND) + 4
         for color in K.CAL_RAMP:
-            p.rrect(lx, ly - 5.5, 11, 11, 3, color)
-            lx += 15
-        p.label(lx, ly, t("legend_more"), LEGEND)
+            p.rrect(x, y - 5.5, 11, 11, 3, color)
+            x += 15
+        p.label(x, y, t("legend_more"), LEGEND)
+
+    # ---- os presets que ficaram para trás ----
+    def _forgotten_rows(self, m: K.Painter, d: dict, w: float, t: Translator) -> list[tuple[str, str, dict | None, float]]:
+        """(preset, a linha de baixo, o recado de quem está sendo aberto, altura) de cada um."""
+        out = []
+        for name, seconds, day in d["forgotten"]:
+            says = self.opener.says(name, t) if self.opener else None
+            height = 22 + self.opener.height(m, says, w) + 14 if says else OLD_ROW
+            out.append((name, t("forgotten_sub", ago=ago(day, d["today"], t), t=format_time(seconds)), says, height))
+        return out
+
+    def _forgotten(self, p: K.Painter, x: float, y: float, w: float, rows: list, regions: list, t: Translator) -> None:
+        if not rows:
+            p.paragraph(x, y, t("forgotten_empty"), EMPTY, w)
+        playable = self.opener and bool(self.opener.stage.library.index)
+        for i, (name, sub, says, height) in enumerate(rows):
+            if i:
+                p.hline(x, x + w, y - 4, K.PANEL_LINE)
+            if says:
+                p.text(x, y + 2, name, ROW, max_w=w)
+                self.opener.draw(p, x, y + 22, w, says, regions)
+            else:
+                bw = draw_button(p, x + w, y + 4, t("forgotten_play"), lambda name=name: self.opener.open(name), f"play:{name}",
+                                 regions, anchor="r", off=self.opener.busy) if playable else 0
+                p.text(x, y + 2, name, ROW, max_w=w - bw - 14)
+                p.text(x, y + 20, sub, ROW_MUTED, max_w=w - bw - 14)
+            y += height
 
     # ---- listas ----
     def _list_height(self, m: K.Painter, items: list, w: float) -> float:
@@ -491,6 +644,19 @@ class StatsPage:
                 self._note_field(p, x + note_x, note_y + (8 if wide else 7), w - note_x, start, note, regions, fields, t)
             elif note:
                 p.paragraph(x + note_x, note_y + 3, note, NOTE, note_w)
+
+    def _export_button(self, p: K.Painter, left: float, right: float, y: float, regions: list, t: Translator) -> None:
+        """Na linha do título: o botão da planilha ou, depois de salva, o que mostra onde ela ficou."""
+        if not self._sheet:
+            text = t("sheet_retry" if self._sheet_failed else "sheet_export")
+            draw_button(p, right, y, text, lambda: self._export(t), "export", regions, anchor="r")
+            return
+        left += p.measure(t("stats_recent"), H3) + 14
+        path = self._sheet
+        x = right - draw_button(p, right, y, t("sheet_show"), lambda: self.show_file(path), "show_sheet", regions, anchor="r") - 14
+        if p.measure(t("sheet_saved"), GOOD) + 22 <= x - left:       # sem espaço, só o sinal de feito
+            x -= p.text(x, y + 8, t("sheet_saved"), GOOD, anchor="r") + 7
+        p.icon("check", x - 15, y + 9, 15, K.GREEN, stroke=2.6)
 
     def _note_field(self, p: K.Painter, x: float, y: float, w: float, start: float, note: str, regions: list, fields: list,
                     t: Translator) -> None:

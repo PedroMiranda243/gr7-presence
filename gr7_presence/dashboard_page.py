@@ -2,7 +2,7 @@
 
 No palco, com a luz em cima, o preset que está tocando, a cadeia do rack e o cartão que o Discord está
 mostrando, com o rodízio. Embaixo, a conquista nova (enquanto a pessoa não abre a página Conquistas), a
-meta do dia e as conexões (Discord, Guitar Rig, leitura da tela).
+meta do dia, o preset do dia (para quem ligou nos Ajustes) e as conexões (Discord, Guitar Rig, leitura da tela).
 Com o Guitar Rig fechado, a luz apaga e a página diz o que acontece quando ele abrir.
 
 Numa janela maior que a padrão (tela cheia), o Painel é o desenho da janela padrão ampliado por igual
@@ -23,6 +23,8 @@ from .achievement_view import best_per_key, mark_title, medal_colors, what
 from .achievements import BY_KEY, musician_level, total_points, unlocks
 from .config import whole
 from .i18n import Translator, format_time
+from .preset_of_day import PLAYED_SECONDS, Pick
+from .preset_opener import BUTTON_H, PresetOpener, draw_button
 
 PAD_X, PAD_TOP, PAD_BOTTOM, GAP = 24, 20, 20, 14
 CARD_W = 290
@@ -51,6 +53,10 @@ WEEK_H = 16 + 17 + 8 + 6     # a segunda barra da meta: folga, linha de texto, f
 NEW_TITLE = K.Style(15, 700, K.TEXT, display=True, width=112, line=1.25)
 NEW_POINTS = K.Style(13, 600, K.AMBER, line=1.3)
 NEW_MEDAL = 52
+DAY_NAME = K.Style(17, 700, K.TEXT, display=True, width=112, line=1.25)
+DAY_SUB = K.Style(13, 400, K.TEXT_SOFT, line=1.4)
+DAY_SAYS = K.Style(13.5, 400, K.TEXT_SOFT, line=1.4)
+DAY_TOP = 23 + 18 + 15       # o nome, a linha de baixo e a folga até os botões
 
 LIGHT = [(0.0, (255, 183, 77, 0.36)), (0.40, (255, 106, 61, 0.15)), (0.72, (17, 19, 26, 0.0)), (1.0, (17, 19, 26, 0.0))]
 LIGHT_OFF = [(0.0, (160, 170, 200, 0.12)), (0.70, (17, 19, 26, 0.0)), (1.0, (17, 19, 26, 0.0))]
@@ -81,6 +87,8 @@ class DashboardPage:
         self.host = None
         self.view_height = 0.0           # a janela informa a altura visível; sem ela, nada de ampliar
         self._place = (1.0, 0.0)         # ampliação e deslocamento do último desenho, para a lista do Pausar
+        stage = getattr(app, "stage", None)
+        self.opener = PresetOpener(self, stage) if stage else None      # abre o preset do dia
 
     # ---- ações ---------------------------------------------------------------------------------
     def _pause(self, how: str) -> None:
@@ -162,6 +170,7 @@ class DashboardPage:
                         lambda m, w: 34 + 12 + 10 + 10 + K.paragraph_height(m, goal_note, NOTE, w)
                         + (WEEK_H if self._weekly_goal() else 0),
                         lambda p, x, y, w: self._draw_goal(p, x, y, w, t, goal_note)),
+            *self._day_panel(t, state),
             BottomPanel(t("conn_title"),
                         lambda m, w: self._conn_height(m, conns, w),
                         lambda p, x, y, w: self._draw_connections(p, x, y, w, conns)),
@@ -240,6 +249,56 @@ class DashboardPage:
                              radius=10)]
 
         return [BottomPanel(t("ach_new_title"), height, draw)]
+
+    # ---- o preset do dia ----
+    def _day_panel(self, t: Translator, state) -> list[BottomPanel]:
+        """Um preset que a pessoa nunca tocou, para quem ligou nos Ajustes. Sem nada para sugerir, o painel não aparece."""
+        if not (self.opener and self.app.config["preset_of_day"]):
+            return []
+        pick = self.app.preset_of_day.get()
+        if not pick:
+            return []
+        says = self.opener.says(pick.name, t)
+        seconds = self.app.preset_of_day.played(pick)
+        if not says and seconds >= PLAYED_SECONDS:
+            says = self._day_note(t("day_played", t=format_time(seconds)))
+        elif not says and state and state[0] and state[0].name == pick.name:       # aberto, por aqui ou no Guitar Rig
+            says = self._day_note(t("preset_open"))
+        sub = "  ·  ".join(part for part in (t("day_factory" if pick.factory else "user_preset"), pick.amp, ", ".join(pick.styles)) if part)
+
+        def draw(p: K.Painter, x: float, y: float, w: float) -> list:
+            regions: list[K.Region] = []
+            p.text(x, y, pick.name, DAY_NAME, max_w=w)
+            p.text(x, y + 23, sub, DAY_SUB, max_w=w)
+            if says:
+                self.opener.draw(p, x, y + DAY_TOP + self._day_shift(p, says, w), w, says, regions)
+                return regions
+            bw = draw_button(p, x, y + DAY_TOP, t("day_open"), lambda: self.opener.open(pick.name), "day_open", regions,
+                             off=self.opener.busy)
+            draw_button(p, x + bw + 8, y + DAY_TOP, t("day_another"), self._another, "day_another", regions)
+            return regions
+
+        return [BottomPanel(t("set_day_preset"), lambda m, w: DAY_TOP + max(BUTTON_H, self.opener.height(m, says, w) if says else 0),
+                            draw)]
+
+    @staticmethod
+    def _day_note(text: str) -> dict:
+        return {"text": text, "style": DAY_SAYS, "icon": ("check", K.GREEN), "buttons": []}
+
+    def _day_shift(self, m: K.Painter, says: dict, w: float) -> float:
+        """Um recado de uma linha fica na altura em que estava o texto dos botões."""
+        return max(0.0, (BUTTON_H - self.opener.height(m, says, w)) / 2)
+
+    def _another(self) -> None:
+        self.app.preset_of_day.another()
+        self._wait_pick()
+
+    def _wait_pick(self) -> None:
+        """A escolha é feita numa thread, quase sempre em menos de 1 s: redesenha assim que ela termina."""
+        if self.host and self.app.preset_of_day.choosing:
+            self.host.later(100, self._wait_pick, key="day_pick")
+        else:
+            self.on_change()
 
     # ---- o palco, à esquerda ----
     def _left(self, t: Translator, state) -> dict:

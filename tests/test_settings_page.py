@@ -71,6 +71,11 @@ class SettingsPageTest(unittest.TestCase):
         self.assertTrue(self.config.reload_if_changed())   # o loop vê a mudança e reaplica
         self.assertTrue(self.changes)
 
+    def test_preset_of_the_day_is_an_extra(self):
+        self.assertFalse(self.config["preset_of_day"])        # o que aparece sozinho vem desligado
+        self.region("preset_of_day").action()
+        self.assertTrue(self.saved()["preset_of_day"])
+
     def test_preview_follows_the_options(self):
         t = Translator("pt")
         activities, _ = self.page.preview(t)
