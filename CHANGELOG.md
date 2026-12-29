@@ -9,8 +9,17 @@ Request que muda algo visível escreve aqui, em **Não lançado**.
 
 ## [Não lançado]
 
+## [1.8.0] - 2026-12-29
+
 O que os números contam: a que horas você toca, o que ficou esquecido, um resumo de cada mês e de cada ano, e o histórico inteiro
 numa planilha.
+
+### Como atualizar
+- **Da 1.1.0 em diante:** botão direito no ícone da bandeja › **⬆️ Atualizar para a versão 1.8.0** ›
+  **Atualizar agora**.
+- **Da 1.0.0 ou de antes:** à mão. Botão direito na bandeja › **Sair**, extraia o zip **na mesma
+  pasta**, substituindo os arquivos, e rode o `instalar.bat`.
+- Suas estatísticas e opções continuam guardadas na pasta `dados`, que a atualização não toca.
 
 ### Novidades
 - **Retrospectiva.** O botão novo no alto das **Estatísticas** abre um mês ou um ano: quanto você tocou, a comparação com o anterior, a
@@ -398,7 +407,8 @@ Primeira versão publicada no GitHub.
 - O ícone oficial do Guitar Rig deixou de vir no zip, porque é arte da Native Instruments. O
   instalador copia o ícone do Guitar Rig instalado no seu PC.
 
-[Não lançado]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.7.0...HEAD
+[Não lançado]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.6.1...v1.7.0
 [1.6.1]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/PedroMiranda243/gr7-presence/compare/v1.5.0...v1.6.0
